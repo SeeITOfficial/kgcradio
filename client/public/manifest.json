@@ -1,0 +1,15 @@
+{
+  "name": "Kingdom Gospel Church",
+  "short_name": "KGC Radio",
+  "description": "Live radio, sermons and Sunday service for Kingdom Gospel Church Lungujja",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0D0B07",
+  "theme_color": "#C9A84C",
+  "orientation": "portrait",
+  "categories": ["music", "lifestyle"],
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "192x192", "type": "image/svg+xml" },
+    { "src": "/favicon.svg", "sizes": "512x512", "type": "image/svg+xml" }
+  ]
+}

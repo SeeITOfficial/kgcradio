@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- #region -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#C9A84C">
+<meta name="description" content="Kingdom Gospel Church live broadcast and sermon archive">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:wght@300;400;500;600&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --gold:#C9A84C;--gold-light:#E8CC7A;--gold-dim:#8B6E2F;
+    --dark:#0D0B07;--dark2:#1A1710;--dark3:#252219;--dark4:#322E23;
+    --cream:#F5F0E8;--cream2:#EDE8DC;--cream3:#D4CDB8;
+    --red-live:#E03030;--green:#2ECC71;
+    --font-display:'Playfair Display',serif;
+    --font-body:'DM Sans',sans-serif;
+  }
+  body{background:var(--dark);color:var(--cream);font-family:var(--font-body)}
+  
+  .app-shell{width:380px;min-height:720px;background:var(--dark2);border-radius:32px;overflow:hidden;position:relative;border:1px solid rgba(201,168,76,0.15);box-shadow:0 0 60px rgba(201,168,76,0.08)}
+  
+  .status-bar{display:flex;justify-content:space-between;align-items:center;padding:14px 20px 6px;font-size:12px;font-weight:500;color:var(--cream3);letter-spacing:0.02em}
+  .status-icons{display:flex;gap:6px;align-items:center}
+  .signal-bars{display:flex;gap:2px;align-items:flex-end}
+  .signal-bars span{background:var(--cream3);border-radius:1px;width:3px}
+  .signal-bars span:nth-child(1){height:4px}
+  .signal-bars span:nth-child(2){height:7px}
+  .signal-bars span:nth-child(3){height:10px}
+  .signal-bars span:nth-child(4){height:13px;opacity:0.35}
+  
+  .tabs{display:flex;border-bottom:1px solid rgba(255,255,255,0.06);padding:0 20px}
+  .tab{flex:1;padding:14px 0;font-size:12px;font-weight:500;letter-spacing:0.08em;text-align:center;cursor:pointer;color:var(--cream3);text-transform:uppercase;border-bottom:2px solid transparent;transition:all 0.2s}
+  .tab.active{color:var(--gold);border-bottom-color:var(--gold)}
+  
+  .view{display:none;flex-direction:column}
+  .view.active{display:flex}
+  
+  /* LIVE VIEW */
+  .live-header{background:linear-gradient(180deg,var(--dark3) 0%,var(--dark2) 100%);padding:28px 24px 0;border-bottom:1px solid rgba(201,168,76,0.08)}
+  .live-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(224,48,48,0.12);border:1px solid rgba(224,48,48,0.25);border-radius:20px;padding:5px 14px;font-size:11px;font-weight:600;color:#E03030;letter-spacing:0.12em;text-transform:uppercase}
+  .live-badge .dot{width:7px;height:7px;background:#E03030;border-radius:50%;animation:pulse 1.5s infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.5;transform:scale(0.7)}}
+  
+  .church-name{font-family:var(--font-display);font-size:26px;color:var(--cream);margin:18px 0 4px;line-height:1.2}
+  .church-sub{font-size:13px;color:var(--cream3);letter-spacing:0.06em;text-transform:uppercase;margin-bottom:24px}
+  
+  .waveform-area{position:relative;height:72px;overflow:hidden;margin:0 -0px}
+  .waveform-area canvas{width:100%;height:100%}
+  
+  .now-playing{padding:20px 24px}
+  .np-label{font-size:11px;color:var(--gold-dim);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px}
+  .np-title{font-family:var(--font-display);font-size:19px;color:var(--cream);line-height:1.3;margin-bottom:4px}
+  .np-meta{font-size:12px;color:var(--cream3)}
+  
+  .time-row{display:flex;justify-content:space-between;font-size:11px;color:var(--cream3);padding:0 24px;margin-bottom:6px}
+  .progress-track{height:2px;background:rgba(255,255,255,0.08);margin:0 24px;border-radius:2px;overflow:visible;position:relative}
+  .progress-fill{height:100%;background:var(--gold);border-radius:2px;width:35%}
+  .progress-dot{width:10px;height:10px;background:var(--gold);border-radius:50%;position:absolute;right:65%;top:-4px;border:2px solid var(--dark2)}
+  
+  .controls{display:flex;justify-content:center;align-items:center;gap:28px;padding:24px;padding-bottom:16px}
+  .ctrl-btn{background:none;border:none;cursor:pointer;color:var(--cream3);display:flex;align-items:center;justify-content:center;transition:color 0.2s}
+  .ctrl-btn:hover{color:var(--cream)}
+  .ctrl-btn svg{width:22px;height:22px}
+  .play-btn{width:60px;height:60px;border-radius:50%;background:var(--gold);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 0.15s,background 0.2s;box-shadow:0 0 24px rgba(201,168,76,0.25)}
+  .play-btn:hover{background:var(--gold-light);transform:scale(1.05)}
+  .play-btn svg{width:22px;height:22px;fill:var(--dark);margin-left:3px}
+  
+  .listeners-strip{display:flex;align-items:center;gap:10px;padding:10px 24px 16px;border-bottom:1px solid rgba(255,255,255,0.05)}
+  .listener-avatars{display:flex}
+  .av{width:26px;height:26px;border-radius:50%;border:2px solid var(--dark2);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;margin-right:-8px;background:var(--dark4);color:var(--cream3)}
+  .av:nth-child(1){background:#2A4A6B;color:#7AB3E0}
+  .av:nth-child(2){background:#3B2A4A;color:#A57AB3}
+  .av:nth-child(3){background:#2A4A3A;color:#7AB39A}
+  .av.more{background:var(--dark4);color:var(--cream3)}
+  .listener-count{font-size:13px;color:var(--cream3);margin-left:18px}<br>  .listener-count span{color:var(--cream);font-weight:500}
+  
+  /* CHAT */
+  .chat-section{flex:1;overflow:hidden;display:flex;flex-direction:column}
+  .chat-header{display:flex;justify-content:space-between;align-items:center;padding:14px 24px 10px}
+  .chat-label{font-size:11px;color:var(--gold-dim);letter-spacing:0.1em;text-transform:uppercase;font-weight:500}
+  .chat-count{font-size:11px;color:var(--cream3)}
+  .messages{flex:1;overflow-y:auto;padding:0 24px;display:flex;flex-direction:column;gap:12px;max-height:160px}
+  .messages::-webkit-scrollbar{width:3px}
+  .messages::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.2);border-radius:2px}
+  .msg{display:flex;gap:8px;align-items:flex-start}
+  .msg-av{width:28px;height:28px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600}
+  .msg-content{}
+  .msg-name{font-size:11px;color:var(--gold-dim);font-weight:500;margin-bottom:2px}
+  .msg-text{font-size:13px;color:var(--cream2);line-height:1.5}
+  .msg-time{font-size:10px;color:var(--cream3);opacity:0.6;margin-top:2px}
+  .join-note{font-size:11px;color:var(--cream3);text-align:center;padding:4px 0;opacity:0.7;font-style:italic}
+  
+  .chat-input-row{display:flex;gap:8px;padding:12px 24px 20px;border-top:1px solid rgba(255,255,255,0.05);margin-top:auto}
+  .chat-input{flex:1;background:var(--dark3);border:1px solid rgba(255,255,255,0.08);border-radius:20px;padding:9px 14px;font-size:13px;color:var(--cream);font-family:var(--font-body);outline:none}
+  .chat-input::placeholder{color:var(--cream3)}
+  .send-btn{width:36px;height:36px;border-radius:50%;background:var(--gold);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .send-btn svg{width:14px;height:14px;fill:var(--dark)}
+  
+  /* ARCHIVE VIEW */
+  .archive-header{padding:24px 24px 16px}
+  .arch-title{font-family:var(--font-display);font-size:22px;color:var(--cream);margin-bottom:4px}
+  .arch-sub{font-size:12px;color:var(--cream3)}
+  .search-bar{margin:0 24px 16px;background:var(--dark3);border:1px solid rgba(255,255,255,0.07);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--cream);font-family:var(--font-body);outline:none;width:calc(100% - 48px)}
+  .search-bar::placeholder{color:var(--cream3)}
+  .filter-chips{display:flex;gap:8px;padding:0 24px 16px;overflow-x:auto}
+  .filter-chips::-webkit-scrollbar{display:none}
+  .chip{padding:5px 14px;border-radius:20px;font-size:11px;font-weight:500;letter-spacing:0.05em;cursor:pointer;white-space:nowrap;border:1px solid rgba(255,255,255,0.1);color:var(--cream3);background:none}
+  .chip.active{background:rgba(201,168,76,0.12);border-color:rgba(201,168,76,0.3);color:var(--gold)}
+  
+  .sermon-list{padding:0 24px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;max-height:520px}
+  .sermon-list::-webkit-scrollbar{width:3px}
+  .sermon-list::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.15);border-radius:2px}
+  .sermon-card{background:var(--dark3);border-radius:14px;padding:14px 16px;border:1px solid rgba(255,255,255,0.05);cursor:pointer;transition:border-color 0.2s}
+  .sermon-card:hover{border-color:rgba(201,168,76,0.2)}
+  .sc-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px}
+  .sc-title{font-family:var(--font-display);font-size:15px;color:var(--cream);line-height:1.3;flex:1;margin-right:12px}
+  .sc-dur{font-size:11px;color:var(--cream3);white-space:nowrap;margin-top:2px}
+  .sc-meta{display:flex;align-items:center;gap:12px}
+  .sc-date{font-size:11px;color:var(--cream3)}
+  .sc-actions{display:flex;gap:6px;margin-left:auto}
+  .sc-btn{width:28px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--cream3);transition:all 0.15s}
+  .sc-btn:hover{border-color:rgba(201,168,76,0.3);color:var(--gold)}
+  .sc-btn svg{width:13px;height:13px;fill:currentColor}
+  .sc-playing{display:flex;gap:2px;align-items:flex-end;height:14px}
+  .sc-playing span{background:var(--gold);border-radius:1px;width:3px;animation:eq 0.8s infinite ease-in-out}
+  .sc-playing span:nth-child(1){height:6px;animation-delay:0s}
+  .sc-playing span:nth-child(2){height:12px;animation-delay:0.2s}
+  .sc-playing span:nth-child(3){height:8px;animation-delay:0.4s}
+  @keyframes eq{0%,100%{transform:scaleY(1)}50%{transform:scaleY(0.4)}}
+  
+  /* ADMIN VIEW */
+  .admin-view{padding:24px}
+  .admin-title{font-family:var(--font-display);font-size:22px;color:var(--cream);margin-bottom:4px}
+  .admin-sub{font-size:12px;color:var(--cream3);margin-bottom:24px}
+  
+  .go-live-card{background:var(--dark3);border-radius:18px;padding:24px;border:1px solid rgba(255,255,255,0.06);margin-bottom:16px}
+  .gl-status{display:flex;align-items:center;gap:8px;margin-bottom:20px}
+  .gl-dot{width:8px;height:8px;border-radius:50%;background:var(--cream3)}
+  .gl-dot.live{background:var(--red-live);animation:pulse 1.5s infinite}
+  .gl-label{font-size:12px;font-weight:500;color:var(--cream3);text-transform:uppercase;letter-spacing:0.08em}
+  .gl-label.live{color:var(--red-live)}
+  
+  .gl-preview{background:var(--dark4);border-radius:12px;padding:20px;display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:18px;border:1px solid rgba(255,255,255,0.04)}
+  .mic-icon{width:40px;height:40px;background:rgba(201,168,76,0.12);border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:4px}
+  .mic-icon svg{width:20px;height:20px;fill:var(--gold)}
+  .preview-label{font-size:13px;color:var(--cream3)}
+  .audio-viz{display:flex;gap:3px;align-items:center;height:24px;margin-top:4px}
+  .audio-viz span{background:rgba(201,168,76,0.3);border-radius:2px;width:4px;height:6px}
+  
+  .big-live-btn{width:100%;padding:16px;border-radius:12px;background:var(--gold);border:none;cursor:pointer;font-family:var(--font-body);font-size:15px;font-weight:600;color:var(--dark);letter-spacing:0.05em;text-transform:uppercase;transition:all 0.2s}
+  .big-live-btn:hover{background:var(--gold-light);transform:scale(1.01)}
+  .big-live-btn.live{background:var(--red-live);color:#fff;animation:subtle-glow 2s infinite}
+  @keyframes subtle-glow{0%,100%{box-shadow:0 0 20px rgba(224,48,48,0.2)}50%{box-shadow:0 0 32px rgba(224,48,48,0.4)}}
+  
+  .admin-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+  .stat-card{background:var(--dark3);border-radius:12px;padding:14px 16px;border:1px solid rgba(255,255,255,0.05)}
+  .stat-val{font-size:24px;font-weight:600;color:var(--cream);font-family:var(--font-display);line-height:1}
+  .stat-label{font-size:11px;color:var(--cream3);margin-top:4px;letter-spacing:0.05em}
+  
+  .admin-messages{margin-top:16px;background:var(--dark3);border-radius:14px;padding:14px;border:1px solid rgba(255,255,255,0.05)}
+  .admin-msg-header{display:flex;justify-content:space-between;margin-bottom:12px}
+  .admin-msg-title{font-size:12px;color:var(--gold-dim);letter-spacing:0.08em;text-transform:uppercase;font-weight:500}
+  .admin-msgs{display:flex;flex-direction:column;gap:8px;max-height:120px;overflow-y:auto}
+  .admin-msgs::-webkit-scrollbar{width:2px}
+  .admin-msgs::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.15)}
+  .am{display:flex;flex-direction:column;gap:1px}
+  .am-name{font-size:10px;color:var(--gold-dim);font-weight:500}
+  .am-text{font-size:12px;color:var(--cream2)}
+  .am-del{font-size:10px;color:var(--cream3);cursor:pointer;padding:2px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.06);background:none;margin-left:auto}
+  
+  /* NAME PROMPT */
+  .name-prompt{position:absolute;inset:0;background:rgba(13,11,7,0.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;z-index:10;border-radius:32px}
+  .np-logo{font-family:var(--font-display);font-size:28px;color:var(--gold);text-align:center;margin-bottom:8px}
+  .np-body{font-size:13px;color:var(--cream3);text-align:center;margin-bottom:28px;line-height:1.6}
+  .np-input{width:100%;background:var(--dark3);border:1px solid rgba(201,168,76,0.2);border-radius:10px;padding:12px 16px;font-size:15px;color:var(--cream);font-family:var(--font-body);outline:none;margin-bottom:12px;text-align:center}
+  .np-input::placeholder{color:var(--cream3)}
+  .np-btn{width:100%;padding:14px;background:var(--gold);border:none;border-radius:10px;font-family:var(--font-body);font-size:14px;font-weight:600;color:var(--dark);cursor:pointer;text-transform:uppercase;letter-spacing:0.08em}
+  .np-footer{font-size:11px;color:var(--cream3);margin-top:16px}
+  .np-admin-link{color:var(--gold);cursor:pointer;text-decoration:underline}
+
+  /* ADMIN LOGIN MODAL */
+  .admin-login-modal{position:absolute;inset:0;background:rgba(13,11,7,0.92);display:none;flex-direction:column;align-items:center;justify-content:center;padding:32px;z-index:11;border-radius:32px}
+  .admin-login-modal.active{display:flex}
+  .alm-title{font-family:var(--font-display);font-size:24px;color:var(--gold);text-align:center;margin-bottom:12px}
+  .alm-input{width:100%;background:var(--dark3);border:1px solid rgba(201,168,76,0.2);border-radius:10px;padding:12px 16px;font-size:15px;color:var(--cream);font-family:var(--font-body);outline:none;margin-bottom:12px;text-align:center}
+  .alm-input::placeholder{color:var(--cream3)}
+  .alm-btn{width:100%;padding:12px;background:var(--gold);border:none;border-radius:10px;font-family:var(--font-body);font-size:14px;font-weight:600;color:var(--dark);cursor:pointer;text-transform:uppercase;letter-spacing:0.08em}
+  .alm-error{font-size:12px;color:#E03030;text-align:center;margin-bottom:12px;height:20px}
+  .alm-close{font-size:18px;color:var(--cream3);cursor:pointer;position:absolute;top:20px;right:20px}
+
+  /* NAME PROMPT */
+  .name-prompt{position:absolute;inset:0;background:rgba(13,11,7,0.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;z-index:10;border-radius:32px}
+  .np-logo{font-family:var(--font-display);font-size:28px;color:var(--gold);text-align:center;margin-bottom:8px}
+  .np-body{font-size:13px;color:var(--cream3);text-align:center;margin-bottom:28px;line-height:1.6}
+  .np-input{width:100%;background:var(--dark3);border:1px solid rgba(201,168,76,0.2);border-radius:10px;padding:12px 16px;font-size:15px;color:var(--cream);font-family:var(--font-body);outline:none;margin-bottom:12px;text-align:center}
+  .np-input::placeholder{color:var(--cream3)}
+  .np-btn{width:100%;padding:14px;background:var(--gold);border:none;border-radius:10px;font-family:var(--font-body);font-size:14px;font-weight:600;color:var(--dark);cursor:pointer;text-transform:uppercase;letter-spacing:0.08em}
+  
+  /* SUNDAY VIEW */
+  .sunday-view{padding:24px}
+  .sun-title{font-family:var(--font-display);font-size:22px;color:var(--cream);margin-bottom:4px}
+  .sun-sub{font-size:12px;color:var(--cream3);margin-bottom:20px}
+  .yt-embed{background:var(--dark3);border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,0.06);margin-bottom:16px}
+  .yt-thumb{width:100%;height:170px;background:var(--dark4);display:flex;align-items:center;justify-content:center;position:relative}
+  .yt-play{width:50px;height:50px;background:rgba(224,48,48,0.9);border-radius:50%;display:flex;align-items:center;justify-content:center}
+  .yt-play svg{width:20px;height:20px;fill:#fff;margin-left:3px}
+  .yt-info{padding:12px 14px}
+  .yt-title{font-size:14px;color:var(--cream);font-weight:500;margin-bottom:4px}
+  .yt-meta{font-size:11px;color:var(--cream3)}
+  .yt-live-badge{position:absolute;top:10px;left:10px;background:var(--red-live);color:#fff;font-size:10px;font-weight:600;padding:3px 8px;border-radius:4px;letter-spacing:0.1em}
+  
+  .social-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .social-card{background:var(--dark3);border-radius:12px;padding:14px;border:1px solid rgba(255,255,255,0.05);cursor:pointer;transition:border-color 0.2s}
+  .social-card:hover{border-color:rgba(255,255,255,0.12)}
+  .sc-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+  .sc-icon.yt{background:rgba(224,48,48,0.15)}
+  .sc-icon.fb{background:rgba(24,119,242,0.15)}
+  .sc-sname{font-size:13px;color:var(--cream);font-weight:500;margin-bottom:2px}
+  .sc-sdesc{font-size:11px;color:var(--cream3)}
+  .sc-arrow{font-size:10px;color:var(--cream3);margin-top:6px}
+  
+  /* NAV */
+  .bottom-nav{display:flex;border-top:1px solid rgba(255,255,255,0.06);padding:12px 0 20px;background:var(--dark2)}
+  .nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;padding:4px 0}
+  .nav-icon{width:22px;height:22px;fill:var(--cream3)}
+  .nav-icon.active{fill:var(--gold)}
+  .nav-label{font-size:10px;color:var(--cream3);letter-spacing:0.06em}
+  .nav-item.active .nav-label{color:var(--gold)}
+
+  .live-ring{position:absolute;top:6px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--red-live);animation:pulse 1.5s infinite}
+
+  /* MIC REQUEST BUTTON */
+  #micRequestBtn{transition:all 0.3s}
+  #micRequestBtn.requested{animation:pulse-btn 1.5s infinite;background:var(--red-live)!important}
+  #micRequestBtn.speaking{background:var(--green)!important}
+  #micRequestBtn.speaking svg path:first-child{animation:mic-wiggle 0.4s ease-in-out infinite}
+  @keyframes mic-wiggle{0%,100%{d:path("M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z")}50%{d:path("M11 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z")}}
+  @keyframes pulse-btn{0%,100%{box-shadow:0 0 0 0 rgba(224,48,48,0.7)}50%{box-shadow:0 0 0 6px rgba(224,48,48,0)}}
+  @keyframes slideUp{from{opacity:0;transform:translateX(-50%) translateY(20px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+</style>
+
+<div class="app-shell" id="app">
+
+  <audio id="audioPlayer" style="display:none"></audio>
+
+  <div class="name-prompt" id="namePrompt">
+    <div id="userLoginPanel">
+      <div class="np-logo">Kingdom Gospel<br>Church</div>
+      <div class="np-body">Welcome. Enter your name to<br>join the live broadcast.</div>
+      <input class="np-input" id="nameInput" placeholder="Your name" />
+      <button class="np-btn" onclick="joinApp()">Join the Service</button>
+      <p style="margin-top:16px;font-size:12px;color:var(--cream3);cursor:pointer;text-decoration:underline" onclick="showAdminLogin()">Admin?</p>
+    </div>
+    <div id="adminLoginPanel" style="display:none;width:100%">
+      <div class="np-logo">Kingdom Gospel<br>Church</div>
+      <div style="font-size:13px;color:var(--gold);text-align:center;margin-bottom:18px">Admin Login</div>
+      <input class="np-input" id="adminPasswordInput" type="password" placeholder="Admin password" />
+      <button class="np-btn" onclick="tryAdminLogin()">Login as Admin</button>
+      <p id="adminLoginError" style="color:#E03030;font-size:12px;margin-top:8px;display:none;text-align:center">Incorrect password</p>
+      <p style="font-size:12px;color:var(--cream3);cursor:pointer;text-decoration:underline;margin-top:8px;text-align:center" onclick="hideAdminLogin()">Cancel</p>
+    </div>
+  </div>
+
+  <div id="mainContent" style="display:none;flex-direction:column;height:100%">
+    <div class="tabs">
+      <div class="tab active" id="tab-live" onclick="switchTab('live',this)">Live</div>
+      <div class="tab" id="tab-archive" onclick="switchTab('archive',this)">Archive</div>
+      <div class="tab" id="tab-sunday" onclick="switchTab('sunday',this)">Sunday</div>
+      <div class="tab" id="tab-admin" style="display:none" onclick="switchTab('admin',this)">Admin</div>
+    </div>
+
+    <!-- LIVE VIEW -->
+    <div class="view active" id="view-live" style="flex:1;overflow-y:auto">
+      <div class="live-header">
+        <div class="live-badge" id="liveBadge" style="display:none"><span class="dot"></span>On Air</div>
+        <div class="church-name">Kingdom Gospel<br>Church</div>
+        <div class="church-sub">Lungujja · Daily Broadcast</div>
+        <div class="waveform-area">
+          <canvas id="waveCanvas" width="380" height="72"></canvas>
+        </div>
+      </div>
+      <div class="now-playing">
+        <div class="np-label" id="npLabel">Now Playing</div>
+        <div class="np-title" id="npTitle">Offline</div>
+        <div class="np-meta" id="npBroadcaster">No active broadcast</div>
+      </div>
+      <div class="controls">
+        <button class="play-btn" id="playBtn" onclick="handlePlay()">
+          <svg viewBox="0 0 24 24" id="playIcon"><polygon points="6,3 20,12 6,21" fill="var(--dark)"/></svg>
+        </button>
+      </div>
+      <div class="listeners-strip">
+        <div class="listener-avatars">
+          <div class="av">AK</div>
+          <div class="av">RM</div>
+          <div class="av">JB</div>
+          <div class="av more">+84</div>
+        </div>
+        <span class="listener-count"><span>87</span> listening now</span>
+      </div>
+      <div class="chat-section">
+        <div class="chat-header">
+          <span class="chat-label">Live Chat</span>
+          <span class="chat-count"><span id="msgCount">0</span> messages</span>
+        </div>
+        <div class="messages" id="msgFeed">
+        </div>
+        <div class="chat-input-row">
+          <input class="chat-input" placeholder="Send a message..." id="chatInput" onkeydown="sendMsg(event)"/>
+          <button class="send-btn" id="micRequestBtn" onclick="handleMicRequest()">
+            <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
+          </button>
+          <button class="send-btn" onclick="sendMsg({key:'Enter'})">
+            <svg viewBox="0 0 24 24"><path d="M2 12L22 2 12 22 10 13z"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ARCHIVE VIEW -->
+    <div class="view" id="view-archive" style="flex:1;overflow-y:auto">
+      <div class="archive-header">
+        <div class="arch-title">Sermon Archive</div>
+        <div class="arch-sub">Audio library — all messages</div>
+      </div>
+      <input class="search-bar" placeholder="Search sermons..." />
+      <div class="filter-chips">
+        <div class="chip active">All</div>
+        <div class="chip">This Week</div>
+        <div class="chip">Devotions</div>
+        <div class="chip">Teachings</div>
+        <div class="chip">Prayer</div>
+      </div>
+      <div class="sermon-list">
+        <div class="sermon-card" style="border-color:rgba(201,168,76,0.25)">
+          <div class="sc-top">
+            <div class="sc-title">The Word That Endures Forever</div>
+            <div><div class="sc-dur">47:23</div><div class="sc-playing"><span></span><span></span><span></span></div></div>
+          </div>
+          <div class="sc-meta">
+            <span class="sc-date">Today, 9:00 AM</span>
+            <div class="sc-actions">
+              <button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button>
+              <button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="sermon-card">
+          <div class="sc-top"><div class="sc-title">Walking in Faith When You Cannot See</div><div class="sc-dur">52:07</div></div>
+          <div class="sc-meta"><span class="sc-date">Yesterday, 6:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
+        </div>
+        <div class="sermon-card">
+          <div class="sc-top"><div class="sc-title">Good Morning — God Is Already There</div><div class="sc-dur">5:14</div></div>
+          <div class="sc-meta"><span class="sc-date">Yesterday, 7:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
+        </div>
+        <div class="sermon-card">
+          <div class="sc-top"><div class="sc-title">The Miracle in the Ordinary</div><div class="sc-dur">41:55</div></div>
+          <div class="sc-meta"><span class="sc-date">Apr 29, 6:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
+        </div>
+        <div class="sermon-card">
+          <div class="sc-top"><div class="sc-title">Good Morning — You Are Not Forgotten</div><div class="sc-dur">4:48</div></div>
+          <div class="sc-meta"><span class="sc-date">Apr 29, 7:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUNDAY VIEW -->
+    <div class="view" id="view-sunday" style="flex:1;overflow-y:auto">
+      <div class="sunday-view">
+        <div class="sun-title">Sunday Service</div>
+        <div class="sun-sub">Watch live or catch up on YouTube</div>
+        <div class="yt-embed" onclick="window.open('https://www.youtube.com/@KingdomGospelChurchLungujja', '_blank');" style="cursor:pointer;">
+          <div class="yt-thumb">
+            <div style="position:absolute;inset:0;background:linear-gradient(135deg,#0D0B07 0%,#252219 50%,#0D0B07 100%);display:flex;align-items:center;justify-content:center">
+              <svg width="60" height="40" viewBox="0 0 60 40"><rect width="60" height="40" rx="8" fill="rgba(224,48,48,0.9)"/><polygon points="24,10 24,30 44,20" fill="white"/></svg>
+            </div>
+            <div class="yt-live-badge">LIVE</div>
+          </div>
+          <div class="yt-info">
+            <div class="yt-title">Sunday Service — May 4, 2025</div>
+            <div class="yt-meta">Kingdom Gospel Church · 234 watching</div>
+          </div>
+        </div>
+        <div class="social-row">
+          <div class="social-card" onclick="window.open('https://www.youtube.com/@KingdomGospelChurchLungujja', '_blank');">
+            <div class="sc-icon yt">
+              <svg width="18" height="13" viewBox="0 0 18 13"><path d="M17.6 2S17.4.8 16.8.2C16.1-.5 15.3-.5 15 -.5 12.5-.7 9 -.7 9-.7s-3.5 0-6 .2c-.3.1-1.1.1-1.8.7C.7.8.4 2 .4 2S.1 3.4.1 4.8v1.3c0 1.4.3 2.8.3 2.8s.3 1.2.9 1.8c.7.7 1.6.6 2 .7 1.5.1 6.7.2 6.7.2s3.5 0 6-.2c.3-.1 1.1-.1 1.8-.7.6-.6.9-1.8.9-1.8s.3-1.4.3-2.8V4.8c0-1.4-.3-2.8-.3-2.8zM7.2 8.7V3.6l4.9 2.6-4.9 2.5z" fill="rgb(224,48,48)"/></svg>
+            </div>
+            <div class="sc-sname">YouTube</div>
+            <div class="sc-sdesc">156 subscribers</div>
+            <div class="sc-arrow">Open channel →</div>
+          </div>
+          <div class="social-card">
+            <div class="sc-icon fb">
+              <svg width="10" height="18" viewBox="0 0 10 18"><path d="M9 1H6.5C5.1 1 4 2.1 4 3.5V6H1v3h3v8h3V9h2.6L10 6H7V4c0-.6.4-1 1-1H9V1z" fill="rgb(24,119,242)"/></svg>
+            </div>
+            <div class="sc-sname">Facebook</div>
+            <div class="sc-sdesc">312 followers</div>
+            <div class="sc-arrow">Open page →</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADMIN VIEW -->
+    <div class="view" id="view-admin" style="flex:1;overflow-y:auto">
+      <div class="admin-view">
+        <div class="admin-title">Broadcast Console</div>
+        <div class="admin-sub">Admin access only</div>
+        <div class="go-live-card">
+          <div class="gl-status"><div class="gl-dot" id="adminDot"></div><span class="gl-label" id="adminStatusLabel">Ready to broadcast</span></div>
+          <div class="gl-preview">
+            <div class="mic-icon"><svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg></div>
+            <div class="preview-label">Microphone ready</div>
+            <div class="audio-viz" id="adminViz">
+              <span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span>
+            </div>
+          </div>
+          <input id="broadcastTitleInput" class="chat-input" placeholder="Today's message title (optional)" style="margin-bottom:12px;border-radius:10px;padding:10px 14px;width:100%" />
+          <button class="big-live-btn" id="goLiveBtn" onclick="handleGoLive()" ontouchend="event.preventDefault(); handleGoLive()">Go Live</button>
+        </div>
+
+        <div id="speakerRequestsPanel" style="display:none;background:var(--dark3);border-radius:14px;padding:14px;border:1px solid rgba(255,255,255,0.05);margin-bottom:16px">
+          <div class="admin-msg-header"><span class="admin-msg-title">🎤 Requests to Speak</span></div>
+          <div id="speakerRequestsList" style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
+          </div>
+        </div>
+
+        <div id="activeSpeakersPanel" style="display:none;background:var(--dark3);border-radius:14px;padding:14px;border:1px solid rgba(255,255,255,0.05);margin-bottom:16px">
+          <div class="admin-msg-header"><span class="admin-msg-title">🎤 Active Speakers</span></div>
+          <div id="activeSpeakersList" style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
+          </div>
+        </div>
+
+        <div class="admin-stats">
+          <div class="stat-card"><div class="stat-val" id="liveCount">0</div><div class="stat-label">Listening now</div></div>
+          <div class="stat-card" id="onAirCard" style="display:none"><div class="stat-val" id="liveDur">0:00</div><div class="stat-label">On air</div></div>
+          <div class="stat-card"><div class="stat-val" id="msgCountStat">0</div><div class="stat-label">Messages</div></div>
+          <div class="stat-card"><div class="stat-val" id="recordingSize">0 MB</div><div class="stat-label">Recording size</div></div>
+        </div>
+        <div class="admin-messages">
+          <div class="admin-msg-header"><span class="admin-msg-title">Incoming Messages</span><span class="chat-count">live</span></div>
+          <div class="admin-msgs">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-nav">
+      <div class="nav-item active" id="nav-live" onclick="switchTab('live',null,'nav-live')">
+        <svg class="nav-icon active" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+        <span class="nav-label" style="color:var(--gold)">Live</span>
+        <div class="live-ring"></div>
+      </div>
+      <div class="nav-item" id="nav-archive" onclick="switchTab('archive',null,'nav-archive')">
+        <svg class="nav-icon" viewBox="0 0 24 24"><path d="M3 6h18M3 10h18M7 14h10M9 18h6" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+        <span class="nav-label">Archive</span>
+      </div>
+      <div class="nav-item" id="nav-sunday" onclick="switchTab('sunday',null,'nav-sunday')">
+        <svg class="nav-icon" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2M10 12l5 3-5 3v-6z" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+        <span class="nav-label">Sunday</span>
+      </div>
+      <div class="nav-item" id="nav-admin" style="display:none" onclick="switchTab('admin',null,'nav-admin')">
+        <svg class="nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M20 21a8 8 0 10-16 0" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+        <span class="nav-label">Admin</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+
+import { startBroadcast, stopBroadcast, startListening, stopListening, setupChatListeners, setupListenerUpdates, setupBroadcastListeners, getSocket, requestToSpeak, cancelSpeakRequest, startSpeaking, stopSpeaking, consumeGuestSpeaker, stopGuestConsumer } from './src/main.js';
+
+const SERVER_URL = window.__KGC_SERVER_URL || 'https://renewably-coveted-feel.ngrok-free.dev';
+
+let userName = '';
+let isAdmin = false;
+let isListening = false;
+let isBroadcasting = false;
+let broadcastStartTime = null;
+let broadcastDurationInterval = null;
+let speakState = 'idle';
+let broadcastTitle = '';
+let broadcasterName = '';
+let hasJoined = false;
+
+function joinApp() {
+  if (hasJoined) return;
+
+  if (localStorage.getItem('kgcAdminToken') === 'kgcadmin2026' && window.__kgcAdminSession === true) {
+    isAdmin = true;
+  }
+
+  const n = document.getElementById('nameInput').value.trim();
+  if (!n) return;
+
+  userName = n;
+  hasJoined = true;
+  localStorage.setItem('kgcUserName', userName);
+  document.getElementById('namePrompt').style.display = 'none';
+
+  const mc = document.getElementById('mainContent');
+  mc.style.display = 'flex';
+  mc.style.flexDirection = 'column';
+  mc.style.height = '100%';
+
+  if (isAdmin) {
+    document.getElementById('tab-admin').style.display = '';
+    document.getElementById('nav-admin').style.display = '';
+  }
+
+  startWaveform();
+
+  const socket = getSocket();
+  socket.emit('joinLive', { name: userName });
+
+  document.getElementById('micRequestBtn').style.display = 'none';
+
+  setupChatListeners((msg) => {
+    renderMessage(msg);
+    renderAdminMessage(msg);
+  });
+
+  setupListenerUpdates((count, listeners) => {
+    updateListenerCount(count, listeners);
+  });
+
+  setupBroadcastListeners({
+    onBroadcastStart: async ({ producerId, title, broadcasterName }) => {
+      console.log('[ui] Broadcast available:', producerId);
+      broadcastTitle = title || 'Live Broadcast';
+      broadcasterName = broadcasterName || 'Pastor Stephen Kimbowa';
+
+      const titleEl = document.getElementById('npTitle');
+      const metaEl = document.getElementById('npBroadcaster');
+      if (titleEl) titleEl.textContent = broadcastTitle;
+      if (metaEl) metaEl.textContent = broadcasterName;
+
+      const npTitle = document.getElementById('npTitle');
+      if (npTitle) npTitle.textContent = title || 'Live Broadcast';
+
+      const npBroadcaster = document.getElementById('npBroadcaster');
+      if (npBroadcaster) npBroadcaster.textContent = (broadcasterName || 'Pastor Stephen Kimbowa') + ' · Live';
+      const npLabel = document.getElementById('npLabel');
+      if (npLabel) npLabel.textContent = 'Broadcasting';
+
+      const liveBadge = document.getElementById('liveBadge');
+      if (liveBadge) liveBadge.style.display = 'inline-flex';
+      const tabLive = document.getElementById('tab-live');
+      if (tabLive) { tabLive.style.background = 'rgba(224,48,48,0.12)'; tabLive.style.color = 'var(--red-live)'; }
+
+      document.getElementById('micRequestBtn').style.display = '';
+
+      // Always try to start listening — reset state first
+      if (isListening) {
+        await stopListening().catch(() => {});
+        isListening = false;
+      }
+
+      if (!isBroadcasting) {
+        try {
+          await startListening('#audioPlayer');
+          isListening = true;
+          // Update play button to show pause
+          const playIcon = document.getElementById('playIcon');
+          if (playIcon) playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
+        } catch (err) {
+          console.warn('[ui] Auto-listen failed:', err.message);
+        }
+      }
+    },
+    onBroadcastEnd: ({ sessionId, reason }) => {
+      console.log('[ui] Broadcast ended');
+      broadcastTitle = '';
+      broadcasterName = '';
+
+      if (document.getElementById('npTitle')) document.getElementById('npTitle').textContent = 'Offline';
+      if (document.getElementById('npBroadcaster')) document.getElementById('npBroadcaster').textContent = 'Pastor Stephen Kimbowa';
+      if (document.getElementById('npLabel')) document.getElementById('npLabel').textContent = 'Now Playing';
+
+      if (isListening) stopListening();
+      isListening = false;
+      document.getElementById('liveBadge').style.display = 'none';
+      const tabLive = document.getElementById('tab-live');
+      if (tabLive) { tabLive.style.background = ''; tabLive.style.color = ''; }
+      document.getElementById('micRequestBtn').style.display = 'none';
+      // Clean up any guest speaker audio elements
+      document.querySelectorAll('audio[id^="guestAudio_"]').forEach(el => {
+        try { el.pause(); el.remove(); } catch {}
+      });
+    },
+    onSpeakApproved: async ({ mode }) => {
+      console.log('[ui] Speak request approved:', mode);
+      speakState = 'speaking';
+      const btn = document.getElementById('micRequestBtn');
+      btn.classList.remove('requested');
+      btn.classList.add('speaking');
+      btn.title = 'You are live — tap to turn off mic';
+      try {
+        await startSpeaking();
+        showToast('✅ You are LIVE! Everyone can hear you.' + (mode === 'solo' ? ' (Pastor only)' : ''), 5000);
+      } catch (err) {
+        console.error('[ui] Error starting speaking:', err.message);
+        speakState = 'idle';
+        btn.classList.remove('speaking');
+        showToast('Failed to start speaking');
+      }
+    },
+    onSpeakRejected: () => {
+      console.log('[ui] Speak request rejected');
+      speakState = 'idle';
+      const btn = document.getElementById('micRequestBtn');
+      btn.classList.remove('requested');
+      btn.classList.remove('speaking');
+      btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>';
+      showToast('Request not accepted');
+    },
+    onRemovedFromStage: () => {
+      console.log('[ui] Removed from stage');
+      speakState = 'idle';
+      const btn = document.getElementById('micRequestBtn');
+      btn.classList.remove('speaking');
+      btn.classList.remove('requested');
+      btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>';
+      showToast('Removed from stage');
+    },
+    onGuestSpeakerStarted: async ({ producerId, speakerName }) => {
+      console.log('[ui] Guest speaker started:', speakerName, 'producer:', producerId);
+      try {
+        await consumeGuestSpeaker(producerId, speakerName);
+        showToast('🎤 ' + speakerName + ' is now speaking');
+      } catch (err) {
+        console.warn('[ui] Could not consume guest speaker:', err.message);
+      }
+    },
+    onUnmuted: () => {
+      showToast('🎤 Your mic is back on');
+    },
+  });
+
+  // Speaker request listeners (admin only)
+  if (isAdmin) {
+    const socket = getSocket();
+
+    socket.on('speakerRequest', ({ socketId, name }) => {
+      console.log('[admin] Speaker request from:', name);
+      addSpeakerRequestCard(socketId, name);
+    });
+
+    socket.on('speakerRequestCancelled', ({ socketId }) => {
+      const card = document.querySelector(`[data-speaker-id="${socketId}"]`);
+      if (card) card.remove();
+      const list = document.getElementById('speakerRequestsList');
+      const panel = document.getElementById('speakerRequestsPanel');
+      if (panel && list && list.children.length === 0) panel.style.display = 'none';
+    });
+
+    socket.on('activeSpeakersUpdate', (speakers) => {
+      const panel = document.getElementById('activeSpeakersPanel');
+      const list = document.getElementById('activeSpeakersList');
+      if (!panel || !list) return;
+
+      if (speakers.length === 0) { panel.style.display = 'none'; return; }
+      panel.style.display = 'block';
+
+      list.innerHTML = speakers.map(s => `
+        <div class="am" data-speaker-id="${s.socketId}">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="am-name">${escapeHtml(s.name)} <span style="font-size:10px;color:var(--cream3)">(${s.mode})</span></div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="am-del" style="color:var(--gold)"
+                onclick="toggleMuteSpeaker('${s.socketId}', this)">Mute</button>
+              <button class="am-del" style="color:#E03030"
+                onclick="getSocket().emit('adminRemoveSpeaker',{targetSocketId:'${s.socketId}',adminSecret:'kgcadmin2026'})">Remove</button>
+              <button class="am-del" style="color:#E03030"
+                onclick="getSocket().emit('adminBanUser',{targetSocketId:'${s.socketId}',adminSecret:'kgcadmin2026'})">Ban</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    });
+  }
+
+  loadArchive();
+
+  if (isAdmin) {
+    document.getElementById('tab-admin').style.display = '';
+    document.getElementById('nav-admin').style.display = '';
+  }
+
+  const searchBar = document.querySelector('.search-bar');
+  if (searchBar) {
+    searchBar.addEventListener('keyup', (e) => {
+      const query = e.target.value.toLowerCase();
+      const cards = document.querySelectorAll('.sermon-card');
+      cards.forEach(card => {
+        const title = card.querySelector('.sc-title').textContent.toLowerCase();
+        card.style.display = title.includes(query) ? '' : 'none';
+      });
+    });
+  }
+}
+
+function switchTab(tab, tabEl, navId) {
+  if (tab === 'admin' && !isAdmin) return;
+
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => {
+    n.classList.remove('active');
+    n.querySelector('.nav-icon').classList.remove('active');
+    n.querySelector('.nav-label').style.color = '';
+  });
+  if (tabEl) tabEl.classList.add('active');
+  else {
+    const tabEl2 = document.getElementById('tab-' + tab);
+    if (tabEl2) tabEl2.classList.add('active');
+  }
+  const v = document.getElementById('view-'+tab);
+  if (v) v.classList.add('active');
+  const nid = navId || 'nav-'+tab;
+  const navEl = document.getElementById(nid);
+  if (navEl) {
+    navEl.classList.add('active');
+    navEl.querySelector('.nav-icon').classList.add('active');
+    navEl.querySelector('.nav-label').style.color = 'var(--gold)';
+  }
+}
+
+function showAdminLogin() {
+  document.getElementById('userLoginPanel').style.display = 'none';
+  document.getElementById('adminLoginPanel').style.display = 'block';
+}
+
+function hideAdminLogin() {
+  document.getElementById('adminLoginPanel').style.display = 'none';
+  document.getElementById('userLoginPanel').style.display = 'block';
+  document.getElementById('adminPasswordInput').value = '';
+  document.getElementById('adminLoginError').style.display = 'none';
+}
+
+function tryAdminLogin() {
+  const pw = document.getElementById('adminPasswordInput').value.trim();
+  if (pw === 'kgcadmin2026') {
+    isAdmin = true;
+    localStorage.setItem('kgcAdminToken', pw);
+    window.__kgcAdminSession = true;
+    // Use whatever name is already in the name field, or default to 'Pastor'
+    const nameInput = document.getElementById('nameInput');
+    if (!nameInput.value.trim()) nameInput.value = 'Pastor Stephen Kimbowa';
+    document.getElementById('adminLoginPanel').style.display = 'none';
+    document.getElementById('adminLoginError').style.display = 'none';
+    joinApp();
+  } else {
+    document.getElementById('adminLoginError').style.display = 'block';
+    document.getElementById('adminPasswordInput').value = '';
+  }
+}
+
+function addSpeakerRequestCard(socketId, name) {
+  const list = document.getElementById('speakerRequestsList');
+  const panel = document.getElementById('speakerRequestsPanel');
+
+  const card = document.createElement('div');
+  card.setAttribute('data-speaker-id', socketId);
+  card.style.cssText = 'display:flex;align-items:center;gap:8px;padding:10px;background:var(--dark4);border-radius:8px;border:1px solid rgba(255,255,255,0.04)';
+
+  const nameDiv = document.createElement('div');
+  nameDiv.style.cssText = 'flex:1;font-size:13px;color:var(--cream)';
+  nameDiv.textContent = name;
+
+  const btnContainer = document.createElement('div');
+  btnContainer.style.cssText = 'display:flex;gap:6px';
+
+  const allowAllBtn = document.createElement('button');
+  allowAllBtn.className = 'sc-btn';
+  allowAllBtn.style.background = 'rgba(46,204,113,0.2)';
+  allowAllBtn.style.borderColor = 'rgba(46,204,113,0.3)';
+  allowAllBtn.style.color = 'var(--green)';
+  allowAllBtn.textContent = 'Allow All';
+  allowAllBtn.style.fontSize = '11px';
+  allowAllBtn.style.padding = '4px 10px';
+  allowAllBtn.style.width = 'auto';
+  allowAllBtn.style.height = 'auto';
+
+  const allowSoloBtn = document.createElement('button');
+  allowSoloBtn.className = 'sc-btn';
+  allowSoloBtn.style.background = 'rgba(46,204,113,0.2)';
+  allowSoloBtn.style.borderColor = 'rgba(46,204,113,0.3)';
+  allowSoloBtn.style.color = 'var(--green)';
+  allowSoloBtn.textContent = 'Allow Solo';
+  allowSoloBtn.style.fontSize = '11px';
+  allowSoloBtn.style.padding = '4px 10px';
+  allowSoloBtn.style.width = 'auto';
+  allowSoloBtn.style.height = 'auto';
+
+  const rejectBtn = document.createElement('button');
+  rejectBtn.className = 'sc-btn';
+  rejectBtn.style.background = 'rgba(224,48,48,0.2)';
+  rejectBtn.style.borderColor = 'rgba(224,48,48,0.3)';
+  rejectBtn.style.color = 'var(--red-live)';
+  rejectBtn.textContent = 'Reject';
+  rejectBtn.style.fontSize = '11px';
+  rejectBtn.style.padding = '4px 10px';
+  rejectBtn.style.width = 'auto';
+  rejectBtn.style.height = 'auto';
+
+  allowAllBtn.addEventListener('click', () => {
+    const socket = getSocket();
+    socket.emit('adminRespondToSpeaker', {
+      targetSocketId: socketId,
+      action: 'allow-everyone',
+      adminSecret: 'kgcadmin2026',
+    });
+    card.remove();
+    if (list.children.length === 0) panel.style.display = 'none';
+  });
+
+  allowSoloBtn.addEventListener('click', () => {
+    const socket = getSocket();
+    socket.emit('adminRespondToSpeaker', {
+      targetSocketId: socketId,
+      action: 'allow-solo',
+      adminSecret: 'kgcadmin2026',
+    });
+    card.remove();
+    if (list.children.length === 0) panel.style.display = 'none';
+  });
+
+  rejectBtn.addEventListener('click', () => {
+    const socket = getSocket();
+    socket.emit('adminRespondToSpeaker', {
+      targetSocketId: socketId,
+      action: 'reject',
+      adminSecret: 'kgcadmin2026',
+    });
+    card.remove();
+    if (list.children.length === 0) panel.style.display = 'none';
+  });
+
+  btnContainer.appendChild(allowAllBtn);
+  btnContainer.appendChild(allowSoloBtn);
+  btnContainer.appendChild(rejectBtn);
+
+  card.appendChild(nameDiv);
+  card.appendChild(btnContainer);
+  list.appendChild(card);
+
+  panel.style.display = 'block';
+}
+
+
+function toggleMuteSpeaker(socketId, btn) {
+  const isMuted = btn.textContent === 'Unmute';
+  getSocket().emit('adminMuteSpeaker', {
+    targetSocketId: socketId,
+    adminSecret: 'kgcadmin2026',
+  }, (res) => {
+    if (res?.success) {
+      btn.textContent = res.muted ? 'Unmute' : 'Mute';
+      btn.style.color = res.muted ? '#E03030' : 'var(--gold)';
+    }
+  });
+}
+
+async function loadArchive() {
+  try {
+    const res = await fetch(SERVER_URL + '/api/sermons');
+    const sermons = await res.json();
+    const list = document.querySelector('.sermon-list');
+    list.innerHTML = '';
+
+    sermons.forEach(sermon => {
+      const durationMin = Math.floor(sermon.duration / 60);
+      const durationSec = sermon.duration % 60;
+      const durationStr = `${durationMin}:${durationSec < 10 ? '0' : ''}${durationSec}`;
+
+      const date = new Date(sermon.recordedAt);
+      const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) +
+                      (date.getFullYear() !== new Date().getFullYear() ? ', ' + date.getFullYear() : '');
+      const timeStr = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+
+      const card = document.createElement('div');
+      card.className = 'sermon-card';
+      card.innerHTML = `
+        <div class="sc-top">
+          <div class="sc-title">${escapeHtml(sermon.title)}</div>
+          <div><div class="sc-dur">${durationStr}</div><div class="sc-playing"><span></span><span></span><span></span></div></div>
+        </div>
+        <div class="sc-meta">
+          <span class="sc-date">${dateStr}, ${timeStr}</span>
+          <div class="sc-actions">
+            <button class="sc-btn">
+              <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            </button>
+            <button class="sc-btn">
+              <svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg>
+            </button>
+          </div>
+        </div>
+      `;
+
+      card.addEventListener('click', (e) => {
+        if (!e.target.closest('.sc-btn')) {
+          const ap = document.getElementById('audioPlayer');
+          ap.src = sermon.streamUrl;
+          ap.play();
+        }
+      });
+
+      const buttons = card.querySelectorAll('.sc-btn');
+      buttons[0].addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.open(sermon.downloadUrl);
+      });
+
+      buttons[1].addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (navigator.share) {
+          try {
+            await navigator.share({ url: sermon.streamUrl });
+          } catch (err) {
+            if (err.name !== 'AbortError') console.error('Share failed:', err);
+          }
+        } else {
+          navigator.clipboard.writeText(sermon.streamUrl).then(() => {
+            console.log('URL copied to clipboard');
+          });
+        }
+      });
+
+      list.appendChild(card);
+    });
+  } catch (err) {
+    console.error('Failed to load sermons:', err);
+  }
+}
+
+async function handlePlay() {
+  const btn = document.getElementById('playBtn');
+  const icon = document.getElementById('playIcon');
+
+  btn.disabled = true;
+  try {
+    if (!isListening) {
+      await startListening('#audioPlayer');
+      isListening = true;
+      icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
+    } else {
+      await stopListening();
+      isListening = false;
+      icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
+    }
+  } catch (err) {
+    console.error('Listen error:', err.message);
+    isListening = false;
+    icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleMicRequest() {
+  const btn = document.getElementById('micRequestBtn');
+  if (speakState === 'idle') {
+    try {
+      await requestToSpeak();
+      speakState = 'requested';
+      btn.classList.add('requested');
+      btn.title = 'Request sent — tap to cancel';
+      showToast('🎤 Request sent to pastor...');
+    } catch(err) {
+      showToast('Could not send request');
+    }
+  } else if (speakState === 'requested') {
+    try {
+      await cancelSpeakRequest();
+      speakState = 'idle';
+      btn.classList.remove('requested');
+      btn.title = 'Request to speak';
+      showToast('Request cancelled');
+    } catch(err) {
+      showToast('Could not cancel request');
+    }
+  } else if (speakState === 'speaking') {
+    try {
+      await stopSpeaking();
+      getSocket().emit('speakerStopped');
+      speakState = 'idle';
+      btn.classList.remove('speaking');
+      btn.title = 'Request to speak';
+      showToast('Mic turned off');
+    } catch(err) {
+      showToast('Could not stop speaking');
+    }
+  }
+}
+
+async function handleGoLive() {
+  if (!isAdmin) return;
+
+  const btn = document.getElementById('goLiveBtn');
+  const dot = document.getElementById('adminDot');
+  const lbl = document.getElementById('adminStatusLabel');
+  const viz = document.getElementById('adminViz');
+  const onAirCard = document.getElementById('onAirCard');
+  const micBtn = document.getElementById('micRequestBtn');
+
+  btn.disabled = true;
+  try {
+    if (!isBroadcasting) {
+      const titleInput = document.getElementById('broadcastTitleInput');
+      const title = titleInput?.value?.trim() || 'Live Broadcast';
+      broadcastTitle = title;
+      broadcasterName = userName || 'Pastor Stephen Kimbowa';
+
+      const titleEl = document.getElementById('npTitle');
+      const metaEl = document.getElementById('npBroadcaster');
+      const labelEl = document.getElementById('npLabel');
+      if (titleEl) titleEl.textContent = 'Broadcasting';
+      if (metaEl) metaEl.textContent = broadcasterName;
+      if (labelEl) labelEl.textContent = 'Broadcasting';
+
+      await startBroadcast(broadcastTitle, broadcasterName);
+      isBroadcasting = true;
+      const el = document.getElementById('broadcastTitleInput');
+      if (el) el.style.display = 'none';
+      let wakeLock = null;
+      if ('wakeLock' in navigator) {
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+          console.log('[broadcast] Wake lock acquired');
+        } catch (err) {
+          console.warn('[broadcast] Wake lock failed:', err.message);
+        }
+      }
+      window.__kgcWakeLock = wakeLock;
+      document.getElementById('liveBadge').style.display = 'inline-flex';
+      const tabLive = document.getElementById('tab-live');
+      if (tabLive) { tabLive.style.background = 'rgba(224,48,48,0.12)'; tabLive.style.color = 'var(--red-live)'; }
+      micBtn.style.display = 'none';
+      broadcastStartTime = Date.now();
+      onAirCard.style.display = 'block';
+      if (broadcastDurationInterval) clearInterval(broadcastDurationInterval);
+      broadcastDurationInterval = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - broadcastStartTime) / 1000);
+        const mins = Math.floor(elapsed / 60);
+        const secs = elapsed % 60;
+        document.getElementById('liveDur').textContent = mins + ':' + (secs < 10 ? '0' : '') + secs;
+        fetch(SERVER_URL + '/api/sermons')
+          .then(r => r.json())
+          .then(data => {
+            if (data.recordingSize !== undefined) {
+              const mb = (data.recordingSize / 1048576).toFixed(1);
+              const el = document.getElementById('recordingSize');
+              if (el) el.textContent = mb + ' MB';
+            }
+          })
+          .catch(() => {});
+      }, 1000);
+      btn.textContent = 'BROADCASTING';
+      btn.classList.add('live');
+      btn.style.background = 'var(--red-live)';
+      btn.style.color = '#fff';
+      dot.classList.add('live');
+      lbl.textContent = 'Pastor Stephen Kimbowa';
+      lbl.classList.add('live');
+      viz.innerHTML = '<span style="background:var(--gold);border-radius:2px;width:4px;animation:eq 0.8s infinite ease-in-out;height:6px"></span>'.repeat(5);
+      Array.from(viz.children).forEach((s,i) => s.style.animationDelay = (i*0.15)+'s');
+    } else {
+      await stopBroadcast();
+      isBroadcasting = false;
+      const input = document.getElementById('broadcastTitleInput');
+      if (input) input.style.display = '';
+      if (input) input.value = '';
+      if (window.__kgcWakeLock) {
+        try { await window.__kgcWakeLock.release(); } catch {}
+        window.__kgcWakeLock = null;
+        console.log('[broadcast] Wake lock released');
+      }
+      document.getElementById('liveBadge').style.display = 'none';
+      const tabLiveEl = document.getElementById('tab-live');
+      if (tabLiveEl) { tabLiveEl.style.background = ''; tabLiveEl.style.color = ''; }
+      micBtn.style.display = '';
+      broadcastStartTime = null;
+      onAirCard.style.display = 'none';
+      if (broadcastDurationInterval) {
+        clearInterval(broadcastDurationInterval);
+        broadcastDurationInterval = null;
+      }
+      btn.textContent = 'GO LIVE';
+      btn.classList.remove('live');
+      btn.style.background = '';
+      btn.style.color = '';
+      dot.classList.remove('live');
+      lbl.textContent = 'Ready to broadcast';
+      lbl.classList.remove('live');
+      viz.innerHTML = '<span style="background:rgba(201,168,76,0.3);border-radius:2px;width:4px;height:6px"></span>'.repeat(5);
+      const npLabel = document.getElementById('npLabel');
+      if (npLabel) npLabel.textContent = 'Now Playing';
+    }
+  } catch (err) {
+    console.error('Broadcast error:', err.message);
+    isBroadcasting = false;
+    const input = document.getElementById('broadcastTitleInput');
+    if (input) input.style.display = '';
+    document.getElementById('liveBadge').style.display = 'none';
+    const tabLiveEl = document.getElementById('tab-live');
+    if (tabLiveEl) { tabLiveEl.style.background = ''; tabLiveEl.style.color = ''; }
+    micBtn.style.display = '';
+    broadcastStartTime = null;
+    onAirCard.style.display = 'none';
+    if (broadcastDurationInterval) {
+      clearInterval(broadcastDurationInterval);
+      broadcastDurationInterval = null;
+    }
+    btn.textContent = 'GO LIVE';
+    btn.classList.remove('live');
+    btn.style.background = '';
+    btn.style.color = '';
+    dot.classList.remove('live');
+    lbl.textContent = 'Ready to broadcast';
+    lbl.classList.remove('live');
+    viz.innerHTML = '<span style="background:rgba(201,168,76,0.3);border-radius:2px;width:4px;height:6px"></span>'.repeat(5);
+    const npLabel = document.getElementById('npLabel');
+    if (npLabel) npLabel.textContent = 'Now Playing';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderMessage(msg) {
+  const feed = document.getElementById('msgFeed');
+  const msgEl = document.createElement('div');
+  msgEl.className = 'msg';
+  msgEl.setAttribute('data-msg-id', msg.id);
+
+  const initials = msg.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'ME';
+  const colors = ['#2A4A6B,#7AB3E0', '#3B2A4A,#A57AB3', '#2A4A3A,#7AB39A', '#4A3A2A,#C4A97A'];
+  const c = colors[msg.id.charCodeAt(0) % colors.length].split(',');
+
+  const time = new Date(msg.timestamp);
+  const t = time.getHours() + ':' + (time.getMinutes() < 10 ? '0' : '') + time.getMinutes() + ' ' + (time.getHours() < 12 ? 'AM' : 'PM');
+
+  msgEl.innerHTML = `<div class="msg-av" style="background:${c[0]};color:${c[1]}">${initials}</div><div class="msg-content"><div class="msg-name">${msg.name}</div><div class="msg-text">${escapeHtml(msg.text)}</div><div class="msg-time">${t}</div></div>`;
+  feed.appendChild(msgEl);
+  feed.scrollTop = feed.scrollHeight;
+
+  // Update message count
+  const msgCount = feed.querySelectorAll('.msg').length;
+  document.getElementById('msgCount').textContent = msgCount;
+  document.getElementById('msgCountStat').textContent = msgCount;
+}
+
+function renderAdminMessage(msg) {
+  const feed = document.querySelector('.admin-msgs');
+  const msgEl = document.createElement('div');
+  msgEl.className = 'am';
+  msgEl.setAttribute('data-msg-id', msg.id);
+
+  msgEl.innerHTML = `
+    <div class="am-name">${escapeHtml(msg.name)}</div>
+    <div style="display:flex;gap:8px;align-items:flex-start;">
+      <div class="am-text">${escapeHtml(msg.text)}</div>
+      <button class="am-del">Del</button>
+    </div>
+  `;
+
+  const delBtn = msgEl.querySelector('.am-del');
+  delBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const socket = getSocket();
+    socket.emit('deleteMessage', { msgId: msg.id, adminSecret: 'kgcadmin2026' });
+    msgEl.remove();
+  });
+
+  feed.appendChild(msgEl);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function updateListenerCount(count, listeners) {
+  const connectedListeners = Array.isArray(listeners) ? listeners : [];
+  const hasBroadcaster = !!(broadcastTitle || broadcasterName);
+  const displayCount = Math.max(0, (connectedListeners.length + (hasBroadcaster ? 1 : 0)) - (hasBroadcaster ? 1 : 0));
+
+  document.getElementById('liveCount').textContent = displayCount;
+  const countSpan = document.querySelector('.listener-count span');
+  if (countSpan) countSpan.textContent = displayCount;
+
+  const avatarContainer = document.querySelector('.listener-avatars');
+  if (!avatarContainer) return;
+
+  const bgColors = ['#2A4A6B', '#3B2A4A', '#2A4A3A', '#4A3A2A', '#1A3A4A'];
+  const fgColors = ['#7AB3E0', '#A57AB3', '#7AB39A', '#C4A97A', '#7AB3C4'];
+
+  const avatarPeople = [...connectedListeners];
+  if (hasBroadcaster) {
+    avatarPeople.unshift({ name: broadcasterName || 'Pastor Stephen Kimbowa' });
+  }
+
+  // My own name — highlight first
+  const myName = userName;
+  const sorted = [...avatarPeople].sort((a, b) =>
+    a.name === myName ? -1 : b.name === myName ? 1 : 0
+  );
+  const visible = sorted.slice(0, 3);
+  const extra = avatarPeople.length - visible.length;
+
+  avatarContainer.innerHTML = visible.map((l, i) => {
+    const initials = l.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+    const isMe = l.name === myName;
+    const border = isMe ? '2px solid var(--gold)' : '2px solid var(--dark2)';
+    return `<div class="av" style="background:${bgColors[i]};color:${fgColors[i]};border:${border}" title="${escapeHtml(l.name)}">${initials}</div>`;
+  }).join('') + (extra > 0 ? `<div class="av more">+${extra}</div>` : '');
+}
+
+function escapeHtml(text) {
+  const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+  return text.replace(/[&<>"']/g, m => map[m]);
+}
+
+function showToast(message, duration = 3000) {
+  let toast = document.getElementById('speakToast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'speakToast';
+    toast.style.cssText = `
+      position: fixed;
+      bottom: 100px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(13, 11, 7, 0.95);
+      border: 1px solid rgba(201, 168, 76, 0.3);
+      border-radius: 8px;
+      padding: 12px 20px;
+      color: #F5F0E8;
+      font-size: 13px;
+      font-weight: 500;
+      text-align: center;
+      z-index: 999;
+      font-family: 'DM Sans', sans-serif;
+      animation: slideUp 0.3s ease-out;
+    `;
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.style.display = 'block';
+  setTimeout(() => {
+    toast.style.display = 'none';
+  }, duration);
+}
+
+function sendMsg(e) {
+  if (e.key !== 'Enter') return;
+  const inp = document.getElementById('chatInput');
+  const text = inp.value.trim();
+  if (!text) return;
+
+  const socket = getSocket();
+  socket.emit('sendMessage', { text });
+  inp.value = '';
+}
+
+function startWaveform() {
+  const canvas = document.getElementById('waveCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const audioEl = document.getElementById('audioPlayer');
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const W = 380, H = 72;
+  canvas.width = W; canvas.height = H;
+  const bars = 60;
+  const bw = W / bars;
+  let audioCtx = null;
+  let sourceNode = null;
+  let analyser = null;
+  let timeData = null;
+  const levels = new Array(bars).fill(0);
+
+  function ensureAnalyser() {
+    if (!AudioCtx || !audioEl) return false;
+    if (analyser && timeData) return true;
+
+    try {
+      audioCtx = audioCtx || new AudioCtx();
+      if (!sourceNode) sourceNode = audioCtx.createMediaElementSource(audioEl);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.75;
+      sourceNode.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      timeData = new Uint8Array(analyser.fftSize);
+      return true;
+    } catch (err) {
+      // createMediaElementSource can only be created once per media element/context pair
+      return false;
+    }
+  }
+
+  function drawFlatBars() {
+    for (let i = 0; i < bars; i++) {
+      const x = i * bw + bw / 2;
+      const h = 6;
+      ctx.beginPath();
+      ctx.moveTo(x, H / 2 - h / 2);
+      ctx.lineTo(x, H / 2 + h / 2);
+      ctx.stroke();
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0,0,W,H);
+    const grad = ctx.createLinearGradient(0,0,W,0);
+    grad.addColorStop(0,'rgba(201,168,76,0)');
+    grad.addColorStop(0.3,'rgba(201,168,76,0.6)');
+    grad.addColorStop(0.7,'rgba(201,168,76,0.6)');
+    grad.addColorStop(1,'rgba(201,168,76,0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 1.5;
+
+    const hasLiveAudio = isListening && !!audioEl?.srcObject;
+    if (ensureAnalyser() && hasLiveAudio) {
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      analyser.getByteTimeDomainData(timeData);
+      const step = Math.max(1, Math.floor(timeData.length / bars));
+
+      for (let i = 0; i < bars; i++) {
+        const x = i * bw + bw / 2;
+        const start = i * step;
+        const end = Math.min(timeData.length, start + step);
+        let sum = 0;
+        for (let j = start; j < end; j++) {
+          sum += Math.abs((timeData[j] - 128) / 128);
+        }
+        const avg = end > start ? sum / (end - start) : 0;
+        const boosted = Math.min(1, avg * 3.2);
+        levels[i] = Math.max(boosted, levels[i] * 0.86);
+        const h = 5 + levels[i] * 30;
+        ctx.beginPath();
+        ctx.moveTo(x, H / 2 - h / 2);
+        ctx.lineTo(x, H / 2 + h / 2);
+        ctx.stroke();
+      }
+    } else {
+      for (let i = 0; i < bars; i++) levels[i] = 0;
+      drawFlatBars();
+    }
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+// Expose functions to global scope so onclick handlers can access them
+window.joinApp = joinApp;
+window.showAdminLogin = showAdminLogin;
+window.hideAdminLogin = hideAdminLogin;
+window.tryAdminLogin = tryAdminLogin;
+window.switchTab = switchTab;
+window.handlePlay = handlePlay;
+window.handleMicRequest = handleMicRequest;
+window.handleGoLive = handleGoLive;
+window.sendMsg = sendMsg;
+window.toggleMuteSpeaker = toggleMuteSpeaker;
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' && document.getElementById('namePrompt').style.display !== 'none') {
+    joinApp();
+  }
+});
+
+// Service worker registration
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(err => {
+      console.log('Service worker registration failed:', err);
+    });
+  });
+}
+
+// Install prompt
+let deferredPrompt = null;
+const installBanner = document.createElement('div');
+installBanner.id = 'installBanner';
+installBanner.style.cssText = `
+  position:fixed;bottom:80px;left:50%;transform:translateX(-50%);
+  background:var(--dark3);border:1px solid var(--gold);border-radius:12px;
+  padding:10px 20px;display:none;align-items:center;gap:12px;
+  font-size:13px;color:var(--gold);z-index:100;box-shadow:0 4px 12px rgba(0,0,0,0.3)
+`;
+installBanner.innerHTML = `
+  <span>Install App</span>
+  <button onclick="installApp()" style="background:var(--gold);color:var(--dark);border:none;border-radius:6px;padding:6px 12px;cursor:pointer;font-weight:600;font-family:var(--font-body);font-size:12px">Install</button>
+  <button onclick="closeInstallBanner()" style="background:none;border:none;color:var(--gold);cursor:pointer;font-size:18px;padding:0;margin-left:auto">×</button>
+`;
+document.body.appendChild(installBanner);
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  installBanner.style.display = 'flex';
+});
+
+window.installApp = () => {
+  installBanner.style.display = 'none';
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(({ outcome }) => {
+    console.log('Install outcome:', outcome);
+    deferredPrompt = null;
+  });
+};
+
+window.closeInstallBanner = () => {
+  installBanner.style.display = 'none';
+};
+
+</script>
+
+</body>
+</html>

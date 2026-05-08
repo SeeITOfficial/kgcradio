@@ -1,0 +1,663 @@
+// src/services/socketHandler.js
+// Handles all Socket.IO events for WebRTC signaling + live chat
+//
+// WebRTC connection flow (simplified):
+// 1. Client requests RTP capabilities from server
+// 2. Client creates a transport (ICE/DTLS handshake)
+// 3. Broadcaster creates a "producer" (sends audio)
+// 4. Each listener creates a "consumer" (receives audio from that producer)
+// 5. All negotiation happens via these socket events, not HTTP
+
+const mediasoupManager = require("./mediasoupManager");
+const broadcastState = require("./broadcastState");
+const { startRecording, stopRecording } = require("./recorder");
+const mediasoupConfig = require("../config/mediasoup");
+
+const ADMIN_SECRET = process.env.ADMIN_SECRET || "kgcadmin2026";
+
+module.exports = function setupSocket(io) {
+  io.on("connection", (socket) => {
+    console.log(`[socket] Connected: ${socket.id}`);
+
+    // ─── STEP 1: Client requests server RTP capabilities ─────────────────────
+    // Server tells client what codecs it supports
+    // Client uses this to set up its own encoder to match
+    socket.on("getRouterRtpCapabilities", async (_, callback) => {
+      try {
+        const rtpCapabilities = await mediasoupManager.getRtpCapabilities();
+        callback({ rtpCapabilities });
+      } catch (err) {
+        callback({ error: err.message });
+      }
+    });
+
+    // ─── STEP 2: Create WebRTC transport ─────────────────────────────────────
+    // Creates the ICE/DTLS tunnel between client and server
+    // direction: 'send' (broadcaster) or 'recv' (listener)
+    socket.on("createWebRtcTransport", async ({ direction }, callback) => {
+      try {
+        const { transport, params } =
+          await mediasoupManager.createWebRtcTransport();
+
+        // Store transport keyed by socket + direction
+        const existing = broadcastState.state.transports.get(socket.id) || {};
+        broadcastState.state.transports.set(socket.id, {
+          ...existing,
+          [direction]: transport,
+        });
+
+        callback({ params });
+      } catch (err) {
+        callback({ error: err.message });
+      }
+    });
+
+    // ─── STEP 3a: Connect transport (DTLS handshake) ─────────────────────────
+    socket.on(
+      "connectTransport",
+      async ({ direction, dtlsParameters }, callback) => {
+        try {
+          const transports = broadcastState.state.transports.get(socket.id);
+          if (!transports?.[direction]) throw new Error("Transport not found");
+
+          await transports[direction].connect({ dtlsParameters });
+          callback({ success: true });
+        } catch (err) {
+          callback({ error: err.message });
+        }
+      },
+    );
+
+    // ─── STEP 3b: Broadcaster produces audio ─────────────────────────────────
+    // After transport is connected, broadcaster starts sending audio
+    socket.on(
+      "produce",
+      async (
+        { kind, rtpParameters, adminSecret, title, broadcasterName },
+        callback,
+      ) => {
+        try {
+          // Validate admin credentials
+          if (adminSecret !== ADMIN_SECRET) {
+            return callback({ error: "Unauthorized" });
+          }
+
+          const transports = broadcastState.state.transports.get(socket.id);
+          if (!transports?.send) throw new Error("Send transport not found");
+
+          const producer = await transports.send.produce({
+            kind,
+            rtpParameters,
+            ...mediasoupConfig.producerOptions,
+          });
+
+          // Store producer in broadcast state
+          broadcastState.state.producer = producer;
+          broadcastState.state.broadcastTitle = title || "Live Broadcast";
+          broadcastState.startBroadcast(socket.id);
+
+          // Start recording
+          try {
+            await startRecording(producer);
+          } catch (recErr) {
+            console.error(
+              "[socket] Recording failed to start:",
+              recErr.message,
+            );
+            // Don't block the broadcast if recording fails
+          }
+
+          // Notify all connected listeners that broadcast started
+          socket.broadcast.emit("broadcasterStarted", {
+            producerId: producer.id,
+            title: broadcastState.state.broadcastTitle || "Live Broadcast",
+            broadcasterName:
+              broadcastState.state.listeners.get(socket.id)?.name ||
+              "Pastor Stephen Kimbowa",
+          });
+
+          // Tell broadcaster the UI-visible status
+          io.emit("broadcastStatus", broadcastState.getStatus());
+
+          producer.on("transportclose", () => {
+            console.log("[socket] Producer transport closed");
+          });
+
+          callback({ producerId: producer.id });
+        } catch (err) {
+          callback({ error: err.message });
+        }
+      },
+    );
+
+    // ─── STEP 3c: Listener consumes audio ────────────────────────────────────
+    // Listener sets up their receive transport to pull from the broadcaster's producer
+    socket.on("consume", async ({ rtpCapabilities }, callback) => {
+      try {
+        const { producer } = broadcastState.state;
+        if (!producer) return callback({ error: "No active broadcast" });
+
+        // Check if this listener's device can handle our codec
+        const canConsume = await mediasoupManager.canConsume({
+          producerId: producer.id,
+          rtpCapabilities,
+        });
+        if (!canConsume)
+          return callback({ error: "Cannot consume — incompatible codec" });
+
+        const transports = broadcastState.state.transports.get(socket.id);
+        if (!transports?.recv) throw new Error("Recv transport not found");
+
+        const consumer = await transports.recv.consume({
+          producerId: producer.id,
+          rtpCapabilities,
+          paused: false,
+        });
+
+        // Store consumer for cleanup later
+        broadcastState.state.consumers.set(socket.id, consumer);
+
+        consumer.on("transportclose", () => {
+          broadcastState.state.consumers.delete(socket.id);
+        });
+
+        callback({
+          id: consumer.id,
+          producerId: producer.id,
+          kind: consumer.kind,
+          rtpParameters: consumer.rtpParameters,
+        });
+      } catch (err) {
+        callback({ error: err.message });
+      }
+    });
+
+    // ─── Listener joins with name ─────────────────────────────────────────────
+    socket.on("joinLive", ({ name }) => {
+      // Check if user is banned
+      if (broadcastState.isBanned(socket.id)) {
+        socket.emit("banned");
+        return;
+      }
+
+      const safeName = (name || "Anonymous").trim().slice(0, 40);
+      broadcastState.addListener(socket.id, safeName);
+
+      // Notify everyone (including admin) of updated listener list
+      io.emit("listenersUpdate", {
+        count: broadcastState.getListeners().length,
+        listeners: broadcastState.getListeners(),
+      });
+
+      // Tell the joining listener about any active broadcast
+      const { isLive } = broadcastState.getStatus();
+      if (isLive && broadcastState.state.producer) {
+        socket.emit("broadcasterStarted", {
+          producerId: broadcastState.state.producer.id,
+          title: broadcastState.state.broadcastTitle || "Live Broadcast",
+          broadcasterName:
+            broadcastState.state.listeners.get(broadcastState.state.broadcaster)
+              ?.name || "Pastor Stephen Kimbowa",
+        });
+      }
+
+      // Send recent messages to new joiner
+      socket.emit("recentMessages", broadcastState.state.messages.slice(-20));
+
+      // Announce join to the room
+      socket.broadcast.emit("userJoined", { name: safeName });
+
+      console.log(
+        `[socket] ${safeName} joined — ${broadcastState.state.listeners.size} listening`,
+      );
+    });
+
+    // ─── Chat message ─────────────────────────────────────────────────────────
+    socket.on("sendMessage", ({ text }) => {
+      const listener = broadcastState.state.listeners.get(socket.id);
+      if (!listener) return; // Must join before messaging
+
+      // Sanitise: trim whitespace, strip HTML tags
+      const clean = (text || "")
+        .trim()
+        .replace(/<[^>]*>/g, "")
+        .slice(0, 300);
+      if (!clean) return;
+
+      const msg = broadcastState.addMessage({
+        socketId: socket.id,
+        name: listener.name,
+        text: clean,
+      });
+
+      // Broadcast to everyone including sender (consistent UI)
+      io.emit("newMessage", msg);
+    });
+
+    // ─── Admin: delete a message ──────────────────────────────────────────────
+    socket.on("deleteMessage", ({ msgId, adminSecret }) => {
+      if (adminSecret !== ADMIN_SECRET) return;
+      broadcastState.deleteMessage(msgId);
+      io.emit("messageDeleted", { msgId });
+    });
+
+    // ─── Admin: end broadcast ─────────────────────────────────────────────────
+    socket.on(
+      "endBroadcast",
+      async ({ adminSecret, sermonTitle }, callback) => {
+        if (adminSecret !== ADMIN_SECRET) {
+          return callback?.({ error: "Unauthorized" });
+        }
+
+        try {
+          // Stop recording + trigger upload
+          const recordingResult = await stopRecording(sermonTitle);
+          // End mediasoup session
+          const session = broadcastState.endBroadcast();
+
+          // Notify all listeners broadcast has ended
+          io.emit("broadcastEnded", { sessionId: session.sessionId });
+          io.emit("broadcastStatus", broadcastState.getStatus());
+
+          callback?.({ success: true, recording: recordingResult, session });
+        } catch (err) {
+          callback?.({ error: err.message });
+        }
+      },
+    );
+
+    // ─── Guest speaker: request to speak ──────────────────────────────────────
+    socket.on("requestToSpeak", ({ name }, callback) => {
+      try {
+        if (broadcastState.isBanned(socket.id)) {
+          return callback?.({ error: "You have been banned" });
+        }
+
+        broadcastState.addSpeakerRequest(socket.id, name);
+
+        // Notify broadcaster of new speaker request
+        const broadcasterSocket = io.sockets.sockets.get(
+          broadcastState.state.broadcaster,
+        );
+        if (broadcasterSocket) {
+          broadcasterSocket.emit("speakerRequest", {
+            socketId: socket.id,
+            name,
+          });
+        }
+
+        callback?.({ success: true });
+      } catch (err) {
+        callback?.({ error: err.message });
+      }
+    });
+
+    // ─── Guest speaker: cancel speak request ──────────────────────────────────
+    socket.on("cancelSpeakRequest", (_, callback) => {
+      try {
+        broadcastState.removeSpeakerRequest(socket.id);
+
+        // Notify broadcaster
+        const broadcasterSocket = io.sockets.sockets.get(
+          broadcastState.state.broadcaster,
+        );
+        if (broadcasterSocket) {
+          broadcasterSocket.emit("speakerRequestCancelled", {
+            socketId: socket.id,
+          });
+        }
+
+        callback?.({ success: true });
+      } catch (err) {
+        callback?.({ error: err.message });
+      }
+    });
+
+    // ─── Admin: respond to speaker request ─────────────────────────────────────
+    socket.on(
+      "adminRespondToSpeaker",
+      async ({ targetSocketId, action, adminSecret }, callback) => {
+        try {
+          if (adminSecret !== ADMIN_SECRET) {
+            return callback?.({ error: "Unauthorized" });
+          }
+
+          const speakerRequest =
+            broadcastState.state.speakerRequests.get(targetSocketId);
+          if (!speakerRequest) {
+            return callback?.({ error: "Speaker request not found" });
+          }
+
+          if (action === "reject") {
+            broadcastState.removeSpeakerRequest(targetSocketId);
+            const targetSocket = io.sockets.sockets.get(targetSocketId);
+            if (targetSocket) {
+              targetSocket.emit("speakRequestRejected");
+            }
+          } else if (action === "allow-solo" || action === "allow-everyone") {
+            const mode = action === "allow-solo" ? "solo" : "everyone";
+            broadcastState.addActiveSpeaker(
+              targetSocketId,
+              speakerRequest.name,
+              mode,
+            );
+            const targetSocket = io.sockets.sockets.get(targetSocketId);
+            if (targetSocket) {
+              targetSocket.emit("speakRequestApproved", { mode });
+            }
+            // Notify broadcaster of updated speakers
+            const broadcasterSocket = io.sockets.sockets.get(
+              broadcastState.state.broadcaster,
+            );
+            if (broadcasterSocket) {
+              broadcasterSocket.emit(
+                "activeSpeakersUpdate",
+                broadcastState.getActiveSpeakers(),
+              );
+            }
+          }
+
+          callback?.({ success: true });
+        } catch (err) {
+          callback?.({ error: err.message });
+        }
+      },
+    );
+
+    // ─── Guest speaker: produce audio ─────────────────────────────────────────
+    socket.on("speakerProduce", async ({ kind, rtpParameters }, callback) => {
+      try {
+        const speaker = broadcastState.state.activeSpeakers.get(socket.id);
+        if (!speaker) {
+          return callback?.({ error: "Not an approved speaker" });
+        }
+
+        const transports = broadcastState.state.transports.get(socket.id);
+        if (!transports?.send) {
+          return callback?.({ error: "Send transport not found" });
+        }
+
+        const producer = await transports.send.produce({
+          kind,
+          rtpParameters,
+          ...mediasoupConfig.producerOptions,
+        });
+
+        broadcastState.setSpeakerProducer(socket.id, producer);
+
+        // Emit based on speaker mode
+        if (speaker.mode === "everyone") {
+          // Emit to ALL including broadcaster so admin hears the guest too
+          // Speaker doesn't need to hear themselves
+          io.sockets.sockets.forEach((s) => {
+            if (s.id !== socket.id) {
+              s.emit("guestSpeakerStarted", {
+                producerId: producer.id,
+                speakerName: speaker.name,
+              });
+            }
+          });
+        } else if (speaker.mode === "solo") {
+          // Emit only to broadcaster
+          const broadcasterSocket = io.sockets.sockets.get(
+            broadcastState.state.broadcaster,
+          );
+          if (broadcasterSocket) {
+            broadcasterSocket.emit("guestSpeakerStarted", {
+              producerId: producer.id,
+              speakerName: speaker.name,
+            });
+          }
+        }
+
+        callback?.({ producerId: producer.id });
+      } catch (err) {
+        callback?.({ error: err.message });
+      }
+    });
+
+    // ─── Admin: mute speaker ──────────────────────────────────────────────────
+    socket.on(
+      "adminMuteSpeaker",
+      async ({ targetSocketId, adminSecret }, callback) => {
+        if (adminSecret !== ADMIN_SECRET)
+          return callback?.({ error: "Unauthorized" });
+        try {
+          const speaker =
+            broadcastState.state.activeSpeakers.get(targetSocketId);
+          if (!speaker?.producer)
+            return callback?.({ error: "Speaker not found" });
+
+          if (speaker.producer.paused) {
+            await speaker.producer.resume();
+            io.to(targetSocketId).emit("speakerUnmuted");
+            callback?.({ success: true, muted: false });
+          } else {
+            await speaker.producer.pause();
+            io.to(targetSocketId).emit("speakerMuted");
+            callback?.({ success: true, muted: true });
+          }
+        } catch (err) {
+          callback?.({ error: err.message });
+        }
+      },
+    );
+
+    // ─── Admin: remove speaker ────────────────────────────────────────────────
+    socket.on(
+      "adminRemoveSpeaker",
+      async ({ targetSocketId, adminSecret }, callback) => {
+        try {
+          if (adminSecret !== ADMIN_SECRET) {
+            return callback?.({ error: "Unauthorized" });
+          }
+
+          broadcastState.removeActiveSpeaker(targetSocketId);
+
+          const targetSocket = io.sockets.sockets.get(targetSocketId);
+          if (targetSocket) {
+            targetSocket.emit("removedFromStage");
+          }
+
+          // Notify broadcaster of updated speakers
+          const broadcasterSocket = io.sockets.sockets.get(
+            broadcastState.state.broadcaster,
+          );
+          if (broadcasterSocket) {
+            broadcasterSocket.emit(
+              "activeSpeakersUpdate",
+              broadcastState.getActiveSpeakers(),
+            );
+          }
+
+          callback?.({ success: true });
+        } catch (err) {
+          callback?.({ error: err.message });
+        }
+      },
+    );
+
+    // ─── Speaker: stop speaking ───────────────────────────────────────────────
+    socket.on("speakerStopped", async (_, callback) => {
+      try {
+        const speaker = broadcastState.state.activeSpeakers.get(socket.id);
+        if (speaker) {
+          broadcastState.removeActiveSpeaker(socket.id);
+
+          // Notify broadcaster of updated speakers
+          const broadcasterSocket = io.sockets.sockets.get(
+            broadcastState.state.broadcaster,
+          );
+          if (broadcasterSocket) {
+            broadcasterSocket.emit(
+              "activeSpeakersUpdate",
+              broadcastState.getActiveSpeakers(),
+            );
+          }
+        }
+        callback?.({ success: true });
+      } catch (err) {
+        callback?.({ error: err.message });
+      }
+    });
+
+    // ─── Admin: ban user ──────────────────────────────────────────────────────
+    socket.on(
+      "adminBanUser",
+      async ({ targetSocketId, adminSecret }, callback) => {
+        try {
+          if (adminSecret !== ADMIN_SECRET) {
+            return callback?.({ error: "Unauthorized" });
+          }
+
+          broadcastState.banSocket(targetSocketId);
+
+          // Force disconnect the banned user
+          const targetSocket = io.sockets.sockets.get(targetSocketId);
+          if (targetSocket) {
+            targetSocket.disconnect();
+          }
+
+          // Notify broadcaster
+          const broadcasterSocket = io.sockets.sockets.get(
+            broadcastState.state.broadcaster,
+          );
+          if (broadcasterSocket) {
+            broadcasterSocket.emit("userBanned", { socketId: targetSocketId });
+          }
+
+          callback?.({ success: true });
+        } catch (err) {
+          callback?.({ error: err.message });
+        }
+      },
+    );
+
+    // ─── Connect transport by specific ID (for guest consumers) ──────────────
+    socket.on(
+      "connectTransportById",
+      async ({ transportId, dtlsParameters }, callback) => {
+        try {
+          // Find the transport across all stored transports for this socket
+          const transports =
+            broadcastState.state.transports.get(socket.id) || {};
+          let found = null;
+          for (const t of Object.values(transports)) {
+            if (t && t.id === transportId) {
+              found = t;
+              break;
+            }
+          }
+          if (!found) throw new Error("Transport not found: " + transportId);
+          await found.connect({ dtlsParameters });
+          callback({ success: true });
+        } catch (err) {
+          callback({ error: err.message });
+        }
+      },
+    );
+
+    // ─── Consume a guest speaker's producer ───────────────────────────────────
+    // Different from 'consume' which always uses the main broadcaster's producer
+    // This lets listeners consume a specific producerId (guest speaker)
+    socket.on(
+      "consumeGuest",
+      async ({ producerId, rtpCapabilities }, callback) => {
+        try {
+          const canConsume = await mediasoupManager.canConsume({
+            producerId,
+            rtpCapabilities,
+          });
+          if (!canConsume)
+            return callback({
+              error: "Cannot consume guest — incompatible codec",
+            });
+
+          // Get or create a recv transport for this socket
+          // We need a second recv transport since the first is already consuming the main broadcast
+          const { transport: newTransport, params } =
+            await mediasoupManager.createWebRtcTransport();
+
+          // Store as 'recv2' so it doesn't overwrite the main recv transport
+          const existing = broadcastState.state.transports.get(socket.id) || {};
+          broadcastState.state.transports.set(socket.id, {
+            ...existing,
+            recv2: newTransport,
+          });
+
+          // Override connectTransport to handle recv2
+          // The client sends direction:'recv' so we need to intercept
+          // Actually store with unique key and handle in connectTransport
+          const consumer = await newTransport.consume({
+            producerId,
+            rtpCapabilities,
+            paused: false,
+          });
+
+          newTransport.on("routerclose", () => newTransport.close());
+
+          callback({
+            id: consumer.id,
+            producerId: consumer.producerId,
+            kind: consumer.kind,
+            rtpParameters: consumer.rtpParameters,
+            // Send back transport params so client can connect it
+            transportParams: params,
+          });
+        } catch (err) {
+          callback({ error: err.message });
+        }
+      },
+    );
+
+    // ─── Get current status (for reconnecting clients) ────────────────────────
+    socket.on("getStatus", (_, callback) => {
+      callback(broadcastState.getStatus());
+    });
+
+    // ─── Check if broadcast is available ──────────────────────────────────────
+    socket.on("checkBroadcastAvailable", (_, callback) => {
+      const status = broadcastState.getStatus();
+      callback({ isLive: status.isLive });
+    });
+
+    // ─── Disconnect cleanup ───────────────────────────────────────────────────
+    socket.on("disconnect", () => {
+      const listener = broadcastState.state.listeners.get(socket.id);
+      const speaker = broadcastState.state.activeSpeakers.get(socket.id);
+
+      // If the broadcaster disconnects — end the broadcast
+      if (socket.id === broadcastState.state.broadcaster) {
+        console.warn("[socket] Broadcaster disconnected — ending broadcast");
+        stopRecording().catch(console.error);
+        broadcastState.endBroadcast();
+        io.emit("broadcastEnded", { reason: "broadcaster_disconnected" });
+        io.emit("broadcastStatus", broadcastState.getStatus());
+      } else {
+        broadcastState.removeListener(socket.id);
+        if (listener) {
+          io.emit("listenersUpdate", {
+            count: broadcastState.getListeners().length,
+            listeners: broadcastState.getListeners(),
+          });
+        }
+
+        // If a speaker disconnects, remove them from active speakers
+        if (speaker) {
+          broadcastState.removeActiveSpeaker(socket.id);
+          const broadcasterSocket = io.sockets.sockets.get(
+            broadcastState.state.broadcaster,
+          );
+          if (broadcasterSocket) {
+            broadcasterSocket.emit(
+              "activeSpeakersUpdate",
+              broadcastState.getActiveSpeakers(),
+            );
+          }
+        }
+      }
+
+      console.log(`[socket] Disconnected: ${socket.id}`);
+    });
+  });
+};
