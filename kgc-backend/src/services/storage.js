@@ -48,52 +48,30 @@ async function uploadToR2({ key, localPath, contentType = 'audio/ogg', metadata 
 
 // ─── List all sermons ─────────────────────────────────────────────────────────
 async function listSermons({ limit = 50, cursor = null } = {}) {
+  console.log('[storage] Listing sermons...')
+
   const params = {
     Bucket: BUCKET,
     Prefix: 'sermons/',
     MaxKeys: limit,
   }
-  if (cursor) params.ContinuationToken = cursor
 
-  const response = await s3.send(new ListObjectsV2Command(params))
+  if (cursor) {
+    params.ContinuationToken = cursor
+  }
 
-  // Fetch metadata for each object to get title, duration, etc.
-  const sermons = await Promise.all(
-    (response.Contents || []).map(async (obj) => {
-      try {
-        const head = await s3.send(new HeadObjectCommand({
-          Bucket: BUCKET,
-          Key: obj.Key,
-        }))
-
-        return {
-          key: obj.Key,
-          filename: path.basename(obj.Key),
-          size: obj.Size,
-          sizeMB: (obj.Size / 1048576).toFixed(2),
-          lastModified: obj.LastModified,
-          title: head.Metadata?.title || path.basename(obj.Key, '.opus'),
-          duration: head.Metadata?.duration ? parseInt(head.Metadata.duration) : null,
-          recordedAt: head.Metadata?.recordedat || obj.LastModified,
-          streamUrl: `${process.env.R2_PUBLIC_URL}/${obj.Key}`,
-          // Download URL with Content-Disposition header (forces download)
-          downloadUrl: `${process.env.R2_PUBLIC_URL}/${obj.Key}?download=1`,
-        }
-      } catch {
-        return null
-      }
-    })
+  const response = await s3.send(
+    new ListObjectsV2Command(params)
   )
 
+  console.log('[storage] Response received')
+
   return {
-    sermons: sermons.filter(Boolean).sort((a, b) =>
-      new Date(b.recordedAt) - new Date(a.recordedAt)
-    ),
-    hasMore: response.IsTruncated,
-    nextCursor: response.NextContinuationToken || null,
+    sermons: [],
+    hasMore: false,
+    nextCursor: null,
   }
 }
-
 // ─── Get presigned download URL (time-limited, direct download) ──────────────
 // Use this instead of public URLs if you want download tracking
 async function getPresignedUrl(key, expiresIn = 3600) {

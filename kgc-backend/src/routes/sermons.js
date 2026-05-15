@@ -12,14 +12,12 @@ module.exports = async function sermonRoutes(fastify) {
 
   // GET /api/sermons — list all sermons
   // Query: ?limit=20&cursor=xxx
-  fastify.get('/sermons', async (req, reply) => {
-    try {
-      const limit = parseInt(req.query.limit) || 20
-      const cursor = req.query.cursor || null
-      const result = await listSermons({ limit: Math.min(limit, 100), cursor })
-      return result
-    } catch (err) {
-      reply.code(500).send({ error: err.message })
+  fastify.get('/sermons', async (_req, _reply) => {
+    console.log('[route] /sermons hit')
+
+    return {
+      ok: true,
+      time: Date.now(),
     }
   })
 

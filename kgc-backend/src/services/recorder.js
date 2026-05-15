@@ -6,26 +6,26 @@
 // FFmpeg doesn't support DTLS (WebRTC encryption layer)
 // mediasoup lets us tap the decrypted RTP internally before it goes anywhere
 
-const { spawn } = require('child_process')
-const path = require('path')
-const fs = require('fs')
-const { v4: uuidv4 } = require('uuid')
-const dayjs = require('dayjs')
-const { createPlainTransport } = require('./mediasoupManager')
-const { uploadToR2, deleteLocalFile } = require('./storage')
+const { spawn } = require("child_process");
+const path = require("path");
+const fs = require("fs");
+const { v4: uuidv4 } = require("uuid");
+const dayjs = require("dayjs");
+const { createPlainTransport } = require("./mediasoupManager");
+const { uploadToR2, deleteLocalFile } = require("./storage");
 
 // Active recording session (one at a time — church only has one broadcast)
-let activeRecording = null
+let activeRecording = null;
 
 // ─── Start recording ─────────────────────────────────────────────────────────
 async function startRecording(producer) {
   if (activeRecording) {
-    console.warn('[recorder] Already recording — ignoring start')
-    return
+    console.warn("[recorder] Already recording — ignoring start");
+    return;
   }
 
   // 1. Create plain RTP transport (internal, loopback only)
-  const transport = await createPlainTransport()
+  const transport = await createPlainTransport();
 
   // 2. Consume the broadcaster's producer via plain RTP
   //    This gives us a direct RTP tap into the audio stream
@@ -34,8 +34,8 @@ async function startRecording(producer) {
     rtpCapabilities: {
       codecs: [
         {
-          mimeType: 'audio/opus',
-          kind: 'audio',
+          mimeType: "audio/opus",
+          kind: "audio",
           clockRate: 48000,
           channels: 2,
           payloadType: 100,
@@ -46,23 +46,26 @@ async function startRecording(producer) {
       headerExtensions: [],
     },
     paused: false,
-  })
+  });
 
   // 3. Connect transport to FFmpeg's listening port
-  const ffmpegPort = 20000 + Math.floor(Math.random() * 1000)
-  const rtcpPort = ffmpegPort + 1
+  const ffmpegPort = 20000 + Math.floor(Math.random() * 1000);
+  const rtcpPort = ffmpegPort + 1;
 
   await transport.connect({
-    ip: '127.0.0.1',
+    ip: "127.0.0.1",
     port: ffmpegPort,
     rtcpPort,
-  })
+  });
 
   // 4. Build output file path
-  const sessionId = uuidv4()
-  const timestamp = dayjs().format('YYYY-MM-DD_HH-mm')
-  const filename = `sermon_${timestamp}_${sessionId.slice(0, 8)}.opus`
-  const localPath = path.join(process.env.RECORDINGS_DIR || './recordings', filename)
+  const sessionId = uuidv4();
+  const timestamp = dayjs().format("YYYY-MM-DD_HH-mm");
+  const filename = `sermon_${timestamp}_${sessionId.slice(0, 8)}.opus`;
+  const localPath = path.join(
+    process.env.RECORDINGS_DIR || "./recordings",
+    filename,
+  );
 
   // 5. Spawn FFmpeg
   //
@@ -76,39 +79,51 @@ async function startRecording(producer) {
   // -vbr on    → variable bitrate (silence uses near 0kbps — saves more space)
   // -compression_level 10 → max compression without quality loss
   // -application voip  → optimizes codec for speech (not music)
-  const sdpContent = buildSdp(ffmpegPort, consumer.rtpParameters)
-  const sdpPath = localPath.replace('.opus', '.sdp')
-  fs.writeFileSync(sdpPath, sdpContent)
+  const sdpContent = buildSdp(ffmpegPort, consumer.rtpParameters);
+  const sdpPath = localPath.replace(".opus", ".sdp");
+  fs.writeFileSync(sdpPath, sdpContent);
 
   const ffmpegArgs = [
-    '-protocol_whitelist', 'file,rtp,udp',
-    '-f', 'sdp',
-    '-i', sdpPath,
-    '-acodec', 'libopus',
-    '-b:a', '32k',
-    '-vbr', 'on',
-    '-compression_level', '10',
-    '-application', 'voip',
-    '-ar', '48000',
-    '-ac', '1',
+    "-protocol_whitelist",
+    "file,rtp,udp",
+    "-f",
+    "sdp",
+    "-i",
+    sdpPath,
+    "-acodec",
+    "libopus",
+    "-b:a",
+    "32k",
+    "-vbr",
+    "on",
+    "-compression_level",
+    "10",
+    "-application",
+    "voip",
+    "-ar",
+    "48000",
+    "-ac",
+    "1",
     localPath,
-  ]
+  ];
 
-  const ffmpeg = spawn('ffmpeg', ffmpegArgs)
+  const ffmpeg = spawn("ffmpeg", ffmpegArgs);
 
-  ffmpeg.stderr.on('data', (data) => {
+  ffmpeg.stderr.on("data", (data) => {
     // FFmpeg logs to stderr even for info — only log errors
-    const msg = data.toString()
-    if (msg.includes('Error') || msg.includes('error')) {
-      console.error('[ffmpeg]', msg)
+    const msg = data.toString();
+    if (msg.includes("Error") || msg.includes("error")) {
+      console.error("[ffmpeg]", msg);
     }
-  })
+  });
 
-  ffmpeg.on('close', (code) => {
-    console.log(`[recorder] FFmpeg exited with code ${code}`)
+  ffmpeg.on("close", (code) => {
+    console.log(`[recorder] FFmpeg exited with code ${code}`);
     // Clean up SDP file
-    try { fs.unlinkSync(sdpPath) } catch {}
-  })
+    try {
+      fs.unlinkSync(sdpPath);
+    } catch {}
+  });
 
   activeRecording = {
     sessionId,
@@ -118,61 +133,101 @@ async function startRecording(producer) {
     transport,
     consumer,
     ffmpeg,
-  }
+  };
 
-  console.log(`[recorder] Recording started → ${filename}`)
-  return sessionId
+  console.log(`[recorder] Recording started → ${filename}`);
+  return sessionId;
 }
 
 // ─── Stop recording ───────────────────────────────────────────────────────────
 async function stopRecording(sermonTitle = null) {
-  if (!activeRecording) return null
+  if (!activeRecording) return null;
 
-  const { sessionId, filename, localPath, startTime, transport, consumer, ffmpeg } = activeRecording
-  activeRecording = null
+  const {
+    sessionId,
+    filename,
+    localPath,
+    startTime,
+    transport,
+    consumer,
+    ffmpeg,
+  } = activeRecording;
+  activeRecording = null;
 
   // 1. Gracefully stop FFmpeg (SIGTERM → finishes writing)
-  ffmpeg.kill('SIGTERM')
+  ffmpeg.kill("SIGTERM");
   await new Promise((resolve) => {
-    ffmpeg.on('close', resolve)
-    setTimeout(() => { try { ffmpeg.kill('SIGKILL') } catch {} resolve() }, 5000)
-  })
+    ffmpeg.on("close", resolve);
+    setTimeout(() => {
+      try {
+        ffmpeg.kill("SIGKILL");
+      } catch {}
+      resolve();
+    }, 5000);
+  });
 
   // 2. Close mediasoup resources
-  try { consumer.close() } catch {}
-  try { transport.close() } catch {}
+  try {
+    consumer.close();
+  } catch {}
+  try {
+    transport.close();
+  } catch {}
 
   // 3. Calculate duration
-  const durationSeconds = Math.round((Date.now() - startTime) / 1000)
-  const fileSize = fs.existsSync(localPath) ? fs.statSync(localPath).size : 0
+  const durationSeconds = Math.round((Date.now() - startTime) / 1000);
+  const fileSize = fs.existsSync(localPath) ? fs.statSync(localPath).size : 0;
 
-  console.log(`[recorder] Recording stopped — ${formatDuration(durationSeconds)}, ${formatSize(fileSize)}`)
+  console.log(
+    `[recorder] Recording finalized — session: ${sessionId}, duration: ${formatDuration(durationSeconds)}, size: ${formatSize(fileSize)}, path: ${localPath}`,
+  );
 
   // 4. Upload to Cloudflare R2 in background (don't block the response)
-  setImmediate(async () => {
+  // Use a Promise-based approach with timeout protection instead of setImmediate
+  const uploadPromise = (async () => {
     try {
-      const title = sermonTitle || buildDefaultTitle()
-      const r2Key = `sermons/${dayjs().format('YYYY/MM')}/${filename}`
+      console.log(`[recorder] Upload starting for ${filename}`);
 
-      await uploadToR2({
-        key: r2Key,
-        localPath,
-        contentType: 'audio/ogg',
-        metadata: {
-          title,
-          duration: String(durationSeconds),
-          recordedAt: new Date().toISOString(),
-          sessionId,
-        },
-      })
+      const title = sermonTitle || buildDefaultTitle();
+      const r2Key = `sermons/${dayjs().format("YYYY/MM")}/${filename}`;
 
-      // Delete local file after successful upload
-      deleteLocalFile(localPath)
-      console.log(`[recorder] Uploaded to R2 → ${r2Key}`)
+      // Upload with timeout (30s should be sufficient for sermon files)
+      const uploadPromiseWithTimeout = Promise.race([
+        uploadToR2({
+          key: r2Key,
+          localPath,
+          contentType: "audio/ogg",
+          metadata: {
+            title,
+            duration: String(durationSeconds),
+            recordedAt: new Date().toISOString(),
+            sessionId,
+          },
+        }),
+        new Promise((_, reject) =>
+          setTimeout(
+            () => reject(new Error("Upload timeout after 30s")),
+            30000,
+          ),
+        ),
+      ]);
+
+      await uploadPromiseWithTimeout;
+      console.log(`[recorder] Upload succeeded → ${r2Key}`);
+
+      // Delete local file only after successful upload
+      deleteLocalFile(localPath);
+      console.log(`[recorder] Local file cleaned up → ${localPath}`);
     } catch (err) {
-      console.error('[recorder] Upload failed — file kept locally:', err.message)
+      console.error(`[recorder] Upload failed for ${filename}: ${err.message}`);
+      console.error("[recorder] Local file retained for recovery:", localPath);
     }
-  })
+  })();
+
+  // Attach error handler to prevent unhandled rejection
+  uploadPromise.catch((err) => {
+    console.error("[recorder] Unhandled upload rejection:", err.message);
+  });
 
   return {
     sessionId,
@@ -180,54 +235,57 @@ async function stopRecording(sermonTitle = null) {
     durationSeconds,
     fileSize,
     title: sermonTitle || buildDefaultTitle(),
-  }
+  };
 }
 
 // ─── Build SDP for FFmpeg to receive RTP ─────────────────────────────────────
 // SDP = Session Description Protocol — tells FFmpeg what to expect on which port
 function buildSdp(port, rtpParameters) {
-  const codec = rtpParameters.codecs[0]
-  const channels = codec.channels || 2
+  const codec = rtpParameters.codecs[0];
+  const channels = codec.channels || 2;
   return [
-    'v=0',
-    'o=- 0 0 IN IP4 127.0.0.1',
-    's=KGC Recording',
-    'c=IN IP4 127.0.0.1',
-    't=0 0',
+    "v=0",
+    "o=- 0 0 IN IP4 127.0.0.1",
+    "s=KGC Recording",
+    "c=IN IP4 127.0.0.1",
+    "t=0 0",
     `m=audio ${port} RTP/AVP ${codec.payloadType}`,
     `a=rtpmap:${codec.payloadType} opus/${codec.clockRate}/${channels}`,
-    'a=fmtp:' + codec.payloadType + ' minptime=10;useinbandfec=1',
-    'a=recvonly',
-    '',
-  ].join('\r\n')
+    "a=fmtp:" + codec.payloadType + " minptime=10;useinbandfec=1",
+    "a=recvonly",
+    "",
+  ].join("\r\n");
 }
 
 function buildDefaultTitle() {
-  const hour = new Date().getHours()
-  if (hour < 9) return `Early Morning Prayer — ${dayjs().format('MMMM D, YYYY')}`
-  if (hour < 12) return `Morning Devotion — ${dayjs().format('MMMM D, YYYY')}`
-  if (hour < 17) return `Afternoon Message — ${dayjs().format('MMMM D, YYYY')}`
-  return `Evening Broadcast — ${dayjs().format('MMMM D, YYYY')}`
+  const hour = new Date().getHours();
+  if (hour < 9)
+    return `Early Morning Prayer — ${dayjs().format("MMMM D, YYYY")}`;
+  if (hour < 12) return `Morning Devotion — ${dayjs().format("MMMM D, YYYY")}`;
+  if (hour < 17) return `Afternoon Message — ${dayjs().format("MMMM D, YYYY")}`;
+  return `Evening Broadcast — ${dayjs().format("MMMM D, YYYY")}`;
 }
 
 function formatDuration(seconds) {
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
-  return `${m}:${String(s).padStart(2, '0')}`
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 function formatSize(bytes) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1048576).toFixed(1)} MB`
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
 function getRecordingSize() {
-  if (!activeRecording) return 0
+  if (!activeRecording) return 0;
   try {
-    const stats = require('fs').statSync(activeRecording.localPath)
-    return stats.size
-  } catch { return 0 }
+    const stats = require("fs").statSync(activeRecording.localPath);
+    return stats.size;
+  } catch {
+    return 0;
+  }
 }
 
-module.exports = { startRecording, stopRecording, getRecordingSize }
+module.exports = { startRecording, stopRecording, getRecordingSize };
