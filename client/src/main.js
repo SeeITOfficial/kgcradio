@@ -5,7 +5,7 @@ const SERVER_URL =
   window.__KGC_SERVER_URL ||
   import.meta.env.VITE_SERVER_URL ||
   "https://159.69.208.189";
-const ADMIN_SECRET = import.meta.env.VITE_ADMIN_SECRET || "";
+const ADMIN_SECRET = import.meta.env.VITE_ADMIN_SECRET || "churchradio2026"
 
 let socket = null;
 let broadcastState = null;

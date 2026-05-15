@@ -477,7 +477,7 @@
 
 import { startBroadcast, stopBroadcast, startListening, stopListening, setupChatListeners, setupListenerUpdates, setupBroadcastListeners, getSocket, requestToSpeak, cancelSpeakRequest, startSpeaking, stopSpeaking, consumeGuestSpeaker, stopGuestConsumer } from './src/main.js';
 
-const SERVER_URL = window.__KGC_SERVER_URL || 'https://renewably-coveted-feel.ngrok-free.dev';
+const SERVER_URL = window.__KGC_SERVER_URL || 'https://radio.gospelmentors.org';
 
 let userName = '';
 let isAdmin = false;
@@ -679,9 +679,9 @@ function joinApp() {
               <button class="am-del" style="color:var(--gold)"
                 onclick="toggleMuteSpeaker('${s.socketId}', this)">Mute</button>
               <button class="am-del" style="color:#E03030"
-                onclick="getSocket().emit('adminRemoveSpeaker',{targetSocketId:'${s.socketId}',adminSecret:'kgcadmin2026'})">Remove</button>
+                onclick="getSocket().emit('adminRemoveSpeaker',{targetSocketId:'${s.socketId}',adminSecret:(localStorage.getItem('kgcAdminToken') || 'churchradio2026')})">Remove</button>
               <button class="am-del" style="color:#E03030"
-                onclick="getSocket().emit('adminBanUser',{targetSocketId:'${s.socketId}',adminSecret:'kgcadmin2026'})">Ban</button>
+                onclick="getSocket().emit('adminBanUser',{targetSocketId:'${s.socketId}',adminSecret:(localStorage.getItem('kgcAdminToken') || 'churchradio2026')})">Ban</button>
             </div>
           </div>
         </div>
@@ -818,7 +818,7 @@ function addSpeakerRequestCard(socketId, name) {
     socket.emit('adminRespondToSpeaker', {
       targetSocketId: socketId,
       action: 'allow-everyone',
-      adminSecret: 'kgcadmin2026',
+      adminSecret: (localStorage.getItem('kgcAdminToken') || 'churchradio2026'),
     });
     card.remove();
     if (list.children.length === 0) panel.style.display = 'none';
@@ -829,7 +829,7 @@ function addSpeakerRequestCard(socketId, name) {
     socket.emit('adminRespondToSpeaker', {
       targetSocketId: socketId,
       action: 'allow-solo',
-      adminSecret: 'kgcadmin2026',
+      adminSecret: (localStorage.getItem('kgcAdminToken') || 'churchradio2026'),
     });
     card.remove();
     if (list.children.length === 0) panel.style.display = 'none';
@@ -840,7 +840,7 @@ function addSpeakerRequestCard(socketId, name) {
     socket.emit('adminRespondToSpeaker', {
       targetSocketId: socketId,
       action: 'reject',
-      adminSecret: 'kgcadmin2026',
+      adminSecret: (localStorage.getItem('kgcAdminToken') || 'churchradio2026'),
     });
     card.remove();
     if (list.children.length === 0) panel.style.display = 'none';
@@ -862,7 +862,7 @@ function toggleMuteSpeaker(socketId, btn) {
   const isMuted = btn.textContent === 'Unmute';
   getSocket().emit('adminMuteSpeaker', {
     targetSocketId: socketId,
-    adminSecret: 'kgcadmin2026',
+    adminSecret: (localStorage.getItem('kgcAdminToken') || 'churchradio2026'),
   }, (res) => {
     if (res?.success) {
       btn.textContent = res.muted ? 'Unmute' : 'Mute';
@@ -898,6 +898,9 @@ async function loadArchive() {
         <div class="sc-meta">
           <span class="sc-date">${dateStr}, ${timeStr}</span>
           <div class="sc-actions">
+            <button class="sc-btn" style="display:${isAdmin ? 'flex' : 'none'}" data-action="rename">
+              <svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+            </button>
             <button class="sc-btn">
               <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
             </button>
@@ -917,12 +920,87 @@ async function loadArchive() {
       });
 
       const buttons = card.querySelectorAll('.sc-btn');
-      buttons[0].addEventListener('click', (e) => {
+      const renameBtn = buttons[0];
+      const downloadBtn = buttons[1];
+      const shareBtn = buttons[2];
+
+      renameBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!isAdmin) return;
+        const titleEl = card.querySelector('.sc-title');
+        const originalTitle = sermon.title;
+        const currentTitle = titleEl.textContent;
+
+        titleEl.innerHTML = `
+          <div style="display:flex;gap:6px;align-items:center;margin:-4px 0">
+            <input class="rename-input" type="text" value="${escapeHtml(currentTitle)}" style="flex:1;background:var(--dark3);border:1px solid rgba(201,168,76,0.3);border-radius:6px;padding:6px 8px;font-size:15px;color:var(--cream);font-family:var(--font-body);outline:none" />
+            <button class="rename-save" style="background:var(--green);border:none;border-radius:4px;padding:4px 10px;cursor:pointer;font-size:11px;color:var(--dark);font-weight:600;font-family:var(--font-body)">Save</button>
+            <button class="rename-cancel" style="background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:4px;padding:4px 10px;cursor:pointer;font-size:11px;color:var(--cream3);font-family:var(--font-body)">Cancel</button>
+          </div>
+        `;
+
+        const input = titleEl.querySelector('.rename-input');
+        const saveBtn = titleEl.querySelector('.rename-save');
+        const cancelBtn = titleEl.querySelector('.rename-cancel');
+
+        input.focus();
+        input.select();
+
+        const doSave = async () => {
+          const newTitle = input.value.trim();
+          if (!newTitle) {
+            showToast('Title cannot be empty');
+            return;
+          }
+
+          try {
+            const res = await fetch(SERVER_URL + '/api/sermons/' + btoa(sermon.key), {
+              method: 'PATCH',
+              headers: {
+                'x-admin-secret': localStorage.getItem('kgcAdminToken') || 'churchradio2026',
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ title: newTitle })
+            });
+
+            if (!res.ok) throw new Error('Rename failed');
+            sermon.title = newTitle;
+            titleEl.textContent = newTitle;
+            showToast('✏️ Sermon renamed');
+          } catch (err) {
+            console.error('Rename error:', err);
+            titleEl.textContent = originalTitle;
+            showToast('Failed to rename sermon');
+          }
+        };
+
+        const doCancel = () => {
+          titleEl.textContent = originalTitle;
+        };
+
+        saveBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          doSave();
+        });
+
+        cancelBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          doCancel();
+        });
+
+        input.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') doSave();
+          if (e.key === 'Escape') doCancel();
+        });
+      });
+
+      downloadBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         window.open(sermon.downloadUrl);
       });
 
-      buttons[1].addEventListener('click', async (e) => {
+      shareBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
         if (navigator.share) {
           try {
@@ -1178,7 +1256,7 @@ function renderAdminMessage(msg) {
   delBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const socket = getSocket();
-    socket.emit('deleteMessage', { msgId: msg.id, adminSecret: 'kgcadmin2026' });
+    socket.emit('deleteMessage', { msgId: msg.id, adminSecret: (localStorage.getItem('kgcAdminToken') || 'churchradio2026') });
     msgEl.remove();
   });
 
