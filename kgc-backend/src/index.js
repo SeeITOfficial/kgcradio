@@ -57,11 +57,8 @@ async function main() {
   // 6. API routes — all prefixed with /api
   await fastify.register(sermonRoutes, { prefix: "/api" });
 
-  // 7. Use Fastify's native HTTP server
-  const httpServer = fastify.server;
-
-  // 8. Socket.IO
-  const io = new Server(httpServer, {
+  // 7. Socket.IO attached to Fastify's server
+  const io = new Server(fastify.server, {
     cors: {
       origin: true,
       methods: ["GET", "POST"],
@@ -78,29 +75,26 @@ async function main() {
   setupSocket(io);
 
   // 9. Start listening
-  await fastify.ready();
+  await fastify.listen({ port: PORT, host: "0.0.0.0" });
 
-  httpServer.listen(PORT, "0.0.0.0", () => {
-    console.log(`
+  console.log(`
 ╔═══════════════════════════════════════════╗
 ║   Kingdom Gospel Church — Radio Backend   ║
 ╠═══════════════════════════════════════════╣
 ║  HTTP  →  http://localhost:${PORT}           ║
 ║  WS    →  ws://localhost:${PORT}             ║
 ╚═══════════════════════════════════════════╝
-    `);
-    console.log(`[boot] Frontend origin: ${FRONTEND_URL}`);
-    console.log(`[boot] Node ${process.version}`);
-    console.log(`[boot] Ready.`);
-  });
+  `);
+  console.log(`[boot] Frontend origin: ${FRONTEND_URL}`);
+  console.log(`[boot] Node ${process.version}`);
+  console.log(`[boot] Ready.`);
 
   // 10. Graceful shutdown
   const shutdown = async (signal) => {
     console.log(`[shutdown] ${signal} received — shutting down gracefully`);
-    httpServer.close(() => {
-      console.log("[shutdown] HTTP server closed");
-      process.exit(0);
-    });
+    await fastify.close();
+    console.log("[shutdown] HTTP server closed");
+    process.exit(0);
   };
 
   process.on("SIGTERM", () => shutdown("SIGTERM"));
