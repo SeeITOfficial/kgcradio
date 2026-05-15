@@ -13,7 +13,7 @@ const broadcastState = require("./broadcastState");
 const { startRecording, stopRecording } = require("./recorder");
 const mediasoupConfig = require("../config/mediasoup");
 
-const ADMIN_SECRET = process.env.ADMIN_SECRET || "kgcadmin2026";
+const ADMIN_SECRET = process.env.ADMIN_SECRET || "";
 
 module.exports = function setupSocket(io) {
   io.on("connection", (socket) => {
@@ -623,6 +623,48 @@ module.exports = function setupSocket(io) {
 
     // ─── Disconnect cleanup ───────────────────────────────────────────────────
     socket.on("disconnect", () => {
+      // Close all transports for this socket
+      const transports = broadcastState.state.transports.get(socket.id);
+
+      if (transports) {
+        Object.values(transports).forEach((transport) => {
+          try {
+            transport?.close();
+          } catch (err) {
+            console.error("[cleanup] Transport close error:", err.message);
+          }
+        });
+
+        broadcastState.state.transports.delete(socket.id);
+      }
+
+      // Close consumer
+      const consumer = broadcastState.state.consumers.get(socket.id);
+
+      if (consumer) {
+        try {
+          consumer.close();
+        } catch (err) {
+          console.error("[cleanup] Consumer close error:", err.message);
+        }
+
+        broadcastState.state.consumers.delete(socket.id);
+      }
+
+      // Close broadcaster producer
+      if (
+        broadcastState.state.producer &&
+        socket.id === broadcastState.state.broadcaster
+      ) {
+        try {
+          broadcastState.state.producer.close();
+        } catch (err) {
+          console.error("[cleanup] Producer close error:", err.message);
+        }
+
+        broadcastState.state.producer = null;
+      }
+
       const listener = broadcastState.state.listeners.get(socket.id);
       const speaker = broadcastState.state.activeSpeakers.get(socket.id);
 

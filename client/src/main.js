@@ -5,7 +5,7 @@ const SERVER_URL =
   window.__KGC_SERVER_URL ||
   import.meta.env.VITE_SERVER_URL ||
   "https://159.69.208.189";
-const ADMIN_SECRET = "kgcadmin2026";
+const ADMIN_SECRET = import.meta.env.VITE_ADMIN_SECRET || "";
 
 let socket = null;
 let broadcastState = null;
@@ -19,7 +19,8 @@ function initSocket() {
     reconnection: true,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 5000,
-    reconnectionAttempts: 5,
+    reconnectionAttempts: Infinity,
+    timeout: 20000,
   });
 
   socket.on("connect", () => {
