@@ -246,7 +246,7 @@ function buildSdp(port, rtpParameters) {
   return [
     "v=0",
     "o=- 0 0 IN IP4 127.0.0.1",
-    "s=KGC Recording",
+    "s=KIM Recording",
     "c=IN IP4 127.0.0.1",
     "t=0 0",
     `m=audio ${port} RTP/AVP ${codec.payloadType}`,

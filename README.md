@@ -1,6 +1,6 @@
-# KGC Radio Backend
+# KIM Churches Radio Backend
 
-Kingdom Gospel Church — Live Radio Backend
+Kingdom Intergenerational Mentors Churches — Live Radio Backend
 
 ## Stack
 - **Fastify** — HTTP server (faster than Express)

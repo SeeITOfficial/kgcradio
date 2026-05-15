@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#C9A84C">
-<meta name="description" content="Kingdom Gospel Church live broadcast and sermon archive">
+<meta name="description" content="Kingdom Intergenerational Mentors Churches live broadcast and sermon archive">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
@@ -51,39 +51,39 @@
   .view.active{display:flex}
   
   /* LIVE VIEW */
-  .live-header{background:linear-gradient(180deg,var(--dark3) 0%,var(--dark) 100%);padding:12px 0 8px;border-bottom:1px solid rgba(201,168,76,0.04);flex-shrink:0}
-  .live-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(224,48,48,0.12);border:1px solid rgba(224,48,48,0.25);border-radius:20px;padding:5px 14px;font-size:11px;font-weight:600;color:#E03030;letter-spacing:0.12em;text-transform:uppercase;margin:0 16px}
+  .live-header{background:linear-gradient(180deg,var(--dark3) 0%,var(--dark) 100%);padding:12px 16px 8px;border-bottom:1px solid rgba(201,168,76,0.04);flex-shrink:0}
+  .live-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(224,48,48,0.12);border:1px solid rgba(224,48,48,0.25);border-radius:20px;padding:5px 14px;font-size:11px;font-weight:600;color:#E03030;letter-spacing:0.12em;text-transform:uppercase;margin:0}
   .live-badge .dot{width:7px;height:7px;background:#E03030;border-radius:50%;animation:pulse 1.5s infinite}
   @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.5;transform:scale(0.7)}}
 
-  .church-name{font-family:var(--font-display);font-size:28px;color:var(--cream);margin:6px 16px 1px;line-height:1.05;font-weight:700}
-  .church-sub{font-size:12px;color:var(--cream3);letter-spacing:0.08em;text-transform:uppercase;margin:0 16px 8px;font-weight:500}
+  .church-name{font-family:var(--font-display);font-size:28px;color:var(--cream);margin:6px 0 1px;line-height:1.05;font-weight:700}
+  .church-sub{font-size:12px;color:var(--cream3);letter-spacing:0.08em;text-transform:uppercase;margin:0 0 8px;font-weight:500}
 
-  .waveform-area{position:relative;height:36px;overflow:hidden;margin:0;padding:0 16px;margin-top:6px;flex-shrink:0}
+  .waveform-area{position:relative;height:36px;overflow:hidden;margin:0;padding:0;margin-top:6px;flex-shrink:0}
   .waveform-area canvas{width:100%;height:100%;display:block}
 
   .now-playing{padding:10px 16px 8px;flex-shrink:0}
-  .np-label{font-size:11px;color:var(--gold);letter-spacing:0.12em;text-transform:uppercase;margin-bottom:2px;font-weight:700}
+  .np-label{font-size:11px;color:var(--gold);letter-spacing:0.12em;text-transform:uppercase;margin-bottom:2px;font-weight:700;font-variant:small-caps}
   .np-title{font-family:var(--font-display);font-size:18px;color:var(--cream);line-height:1.15;margin-bottom:1px;font-weight:600}
   .np-meta{font-size:13px;color:var(--gold);line-height:1.3}
-  
+
   .time-row{display:flex;justify-content:space-between;font-size:11px;color:var(--cream3);padding:0 16px;margin-bottom:4px}
   .progress-track{height:2px;background:rgba(255,255,255,0.05);margin:0 16px;border-radius:2px;overflow:visible;position:relative}
   .progress-fill{height:100%;background:var(--gold);border-radius:2px;width:35%}
   .progress-dot{width:10px;height:10px;background:var(--gold);border-radius:50%;position:absolute;right:65%;top:-4px;border:2px solid var(--dark2)}
-  
+
   .controls{display:flex;justify-content:center;align-items:center;gap:20px;padding:14px 16px 10px;flex-shrink:0}
-  .ctrl-btn{background:none;border:none;cursor:pointer;color:var(--cream3);display:flex;align-items:center;justify-content:center;transition:color 0.2s;min-height:44px}
+  .ctrl-btn{background:none;border:none;cursor:pointer;color:var(--cream3);display:flex;align-items:center;justify-content:center;transition:color 0.2s;min-height:44px;min-width:44px}
   .ctrl-btn:hover{color:var(--cream)}
   .ctrl-btn svg{width:22px;height:22px}
-  .play-btn{width:64px;height:64px;border-radius:50%;background:var(--gold);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 0.15s,background 0.2s;box-shadow:0 0 16px rgba(201,168,76,0.15);min-height:44px}
+  .play-btn{width:64px;height:64px;border-radius:50%;background:var(--gold);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 0.15s,background 0.2s;box-shadow:0 0 16px rgba(201,168,76,0.15);min-height:64px;min-width:64px}
   .play-btn:hover{background:var(--gold-light);transform:scale(1.05)}
   .play-btn:active{transform:scale(0.98)}
   .play-btn svg{width:22px;height:22px;fill:var(--dark);margin-left:3px}
-  
+
   .listeners-strip{display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid rgba(255,255,255,0.02);flex-shrink:0;min-height:44px}
   .listener-avatars{display:flex;align-items:center}
-  .av{width:32px;height:32px;border-radius:50%;border:2px solid var(--dark);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;margin-right:-8px;background:var(--dark4);color:var(--cream3)}
+  .av{width:32px;height:32px;border-radius:50%;border:2px solid var(--dark);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;margin-right:-8px;background:var(--dark4);color:var(--cream3);min-height:32px;min-width:32px}
   .av:nth-child(1){background:#2A4A6B;color:#7AB3E0}
   .av:nth-child(2){background:#3B2A4A;color:#A57AB3}
   .av:nth-child(3){background:#2A4A3A;color:#7AB39A}
@@ -100,17 +100,17 @@
   .messages::-webkit-scrollbar{width:3px}
   .messages::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.2);border-radius:2px}
   .msg{display:flex;gap:8px;align-items:flex-start}
-  .msg-av{width:32px;height:32px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600}
-  .msg-content{flex:1}
+  .msg-av{width:32px;height:32px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;min-height:32px;min-width:32px}
+  .msg-content{flex:1;min-width:0}
   .msg-name{font-size:12px;color:var(--gold);font-weight:700;margin-bottom:2px}
-  .msg-text{font-size:13px;color:var(--cream2);line-height:1.3;word-wrap:break-word}
+  .msg-text{font-size:13px;color:var(--cream2);line-height:1.3;word-wrap:break-word;overflow-wrap:break-word}
   .msg-time{font-size:10px;color:var(--cream3);opacity:0.5;margin-top:2px}
   .join-note{font-size:11px;color:var(--cream3);text-align:center;padding:4px 0;opacity:0.7;font-style:italic}
 
-  .chat-input-row{display:flex;gap:8px;padding:10px 16px 10px;border-top:1px solid rgba(255,255,255,0.02);margin-top:auto;flex-shrink:0;align-items:stretch}
+  .chat-input-row{display:flex;gap:6px;padding:10px 16px;border-top:1px solid rgba(255,255,255,0.02);margin-top:auto;flex-shrink:0;align-items:center;min-height:56px}
   .chat-input{flex:1;background:var(--dark3);border:1px solid rgba(255,255,255,0.06);border-radius:20px;padding:10px 14px;font-size:14px;color:var(--cream);font-family:var(--font-body);outline:none;min-height:44px}
   .chat-input::placeholder{color:var(--cream3)}
-  .send-btn{width:44px;height:44px;border-radius:50%;background:var(--gold);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all 0.2s;box-shadow:0 2px 8px rgba(201,168,76,0.15);min-width:44px}
+  .send-btn{width:44px;height:44px;border-radius:50%;background:var(--gold);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all 0.2s;box-shadow:0 2px 8px rgba(201,168,76,0.15);min-width:44px;min-height:44px}
   .send-btn:active{transform:scale(0.95)}
   .send-btn svg{width:16px;height:16px;fill:var(--dark)}
   
@@ -118,7 +118,7 @@
   .archive-header{padding:12px 16px 10px;flex-shrink:0}
   .arch-title{font-family:var(--font-display);font-size:24px;color:var(--cream);margin-bottom:1px;font-weight:600}
   .arch-sub{font-size:13px;color:var(--cream3)}
-  .search-bar{margin:0 16px 10px;background:var(--dark3);border:1px solid rgba(255,255,255,0.05);border-radius:10px;padding:11px 14px;font-size:14px;color:var(--cream);font-family:var(--font-body);outline:none;width:calc(100% - 32px);flex-shrink:0;min-height:44px}
+  .search-bar{margin:0 16px 10px;background:var(--dark3);border:1px solid rgba(255,255,255,0.05);border-radius:10px;padding:11px 14px;font-size:14px;color:var(--cream);font-family:var(--font-body);outline:none;width:calc(100% - 32px);flex-shrink:0;min-height:44px;box-sizing:border-box}
   .search-bar::placeholder{color:var(--cream3)}
   .filter-chips{display:flex;gap:8px;padding:0 16px 10px;overflow-x:auto;flex-shrink:0}
   .filter-chips::-webkit-scrollbar{display:none}
@@ -130,13 +130,13 @@
   .sermon-list::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.15);border-radius:2px}
   .sermon-card{background:var(--dark3);border-radius:10px;padding:12px;border:1px solid rgba(255,255,255,0.04);cursor:pointer;transition:all 0.2s;min-height:60px;display:flex;flex-direction:column}
   .sermon-card:hover{border-color:rgba(201,168,76,0.12);background:rgba(201,168,76,0.02)}
-  .sc-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;gap:10px;min-height:44px;align-items:center}
-  .sc-title{font-family:var(--font-display);font-size:15px;color:var(--cream);line-height:1.2;flex:1;font-weight:700;word-wrap:break-word}
-  .sc-dur{font-size:11px;color:var(--cream3);white-space:nowrap;flex-shrink:0}
-  .sc-meta{display:flex;align-items:center;gap:8px;font-size:11px;justify-content:space-between;width:100%}
+  .sc-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;gap:10px;min-height:44px;align-items:center;flex-wrap:wrap}
+  .sc-title{font-family:var(--font-display);font-size:15px;color:var(--cream);line-height:1.2;flex:1;font-weight:700;word-wrap:break-word;overflow-wrap:break-word;min-width:0}
+  .sc-dur{font-size:11px;color:var(--cream3);white-space:nowrap;flex-shrink:0;min-width:max-content}
+  .sc-meta{display:flex;align-items:center;gap:8px;font-size:11px;justify-content:space-between;width:100%;flex-wrap:wrap}
   .sc-date{color:var(--cream3)}
   .sc-actions{display:flex;gap:6px;margin-left:auto;flex-shrink:0}
-  .sc-btn{width:40px;height:40px;border-radius:6px;border:1px solid rgba(255,255,255,0.05);background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--cream3);transition:all 0.15s;min-width:40px}
+  .sc-btn{width:40px;height:40px;border-radius:6px;border:1px solid rgba(255,255,255,0.05);background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--cream3);transition:all 0.15s;min-width:40px;min-height:40px}
   .sc-btn:active{transform:scale(0.95)}
   .sc-btn:hover{border-color:rgba(201,168,76,0.15);color:var(--gold);background:rgba(201,168,76,0.04)}
   .sc-btn svg{width:14px;height:14px;fill:currentColor}
@@ -160,7 +160,7 @@
   .gl-label.live{color:var(--red-live)}
 
   .gl-preview{background:var(--dark4);border-radius:12px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:16px;border:1px solid rgba(255,255,255,0.03)}
-  .mic-icon{width:44px;height:44px;background:rgba(201,168,76,0.1);border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:3px}
+  .mic-icon{width:44px;height:44px;background:rgba(201,168,76,0.1);border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:3px;min-height:44px;min-width:44px}
   .mic-icon svg{width:20px;height:20px;fill:var(--gold)}
   .preview-label{font-size:13px;color:var(--cream3)}
   .audio-viz{display:flex;gap:2px;align-items:center;height:20px;margin-top:4px}
@@ -186,35 +186,32 @@
   .am{display:flex;flex-direction:column;gap:4px;min-height:40px}
   .am-name{font-size:12px;color:var(--gold);font-weight:600}
   .am-text{font-size:12px;color:var(--cream2)}
-  .am-del{font-size:11px;color:var(--cream3);cursor:pointer;padding:6px 10px;border-radius:4px;border:1px solid rgba(255,255,255,0.06);background:none;transition:all 0.15s;min-height:40px}
+  .am-del{font-size:11px;color:var(--cream3);cursor:pointer;padding:6px 10px;border-radius:4px;border:1px solid rgba(255,255,255,0.06);background:none;transition:all 0.15s;min-height:40px;min-width:40px}
   .am-del:active{transform:scale(0.95)}
   .am-del:hover{border-color:rgba(255,255,255,0.12);color:var(--cream)}
   
   /* NAME PROMPT */
-  .name-prompt{position:absolute;inset:0;background:rgba(13,11,7,0.96);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;z-index:10;border-radius:0}
+  .name-prompt{position:absolute;inset:0;background:rgba(13,11,7,0.96);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;z-index:10;border-radius:0;box-sizing:border-box;width:100%}
   .np-logo{font-family:var(--font-display);font-size:36px;color:var(--gold);text-align:center;margin-bottom:16px;line-height:1.2;font-weight:700}
   .np-body{font-size:15px;color:var(--cream3);text-align:center;margin-bottom:32px;line-height:1.6}
-  .np-input{width:100%;background:var(--dark3);border:1px solid rgba(201,168,76,0.15);border-radius:10px;padding:14px 16px;font-size:16px;color:var(--cream);font-family:var(--font-body);outline:none;margin-bottom:14px;text-align:center;min-height:44px}
+  .np-input{width:100%;background:var(--dark3);border:1px solid rgba(201,168,76,0.15);border-radius:10px;padding:14px 16px;font-size:16px;color:var(--cream);font-family:var(--font-body);outline:none;margin-bottom:14px;text-align:center;min-height:44px;box-sizing:border-box}
   .np-input::placeholder{color:var(--cream3)}
-  .np-btn{width:100%;padding:14px;background:var(--gold);border:none;border-radius:10px;font-family:var(--font-body);font-size:16px;font-weight:600;color:var(--dark);cursor:pointer;text-transform:uppercase;letter-spacing:0.1em;transition:all 0.2s;min-height:44px}
+  .np-btn{width:100%;padding:14px;background:var(--gold);border:none;border-radius:10px;font-family:var(--font-body);font-size:16px;font-weight:600;color:var(--dark);cursor:pointer;text-transform:uppercase;letter-spacing:0.1em;transition:all 0.2s;min-height:44px;box-sizing:border-box}
   .np-btn:active{transform:scale(0.98)}
   .np-footer{font-size:13px;color:var(--cream3);margin-top:16px}
   .np-admin-link{color:var(--gold);cursor:pointer;text-decoration:underline}
 
   /* ADMIN LOGIN MODAL */
-  .admin-login-modal{position:absolute;inset:0;background:rgba(13,11,7,0.96);display:none;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;z-index:11;border-radius:0}
+  .admin-login-modal{position:absolute;inset:0;background:rgba(13,11,7,0.96);display:none;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;z-index:11;border-radius:0;box-sizing:border-box;width:100%}
   .admin-login-modal.active{display:flex}
   .alm-title{font-family:var(--font-display);font-size:32px;color:var(--gold);text-align:center;margin-bottom:14px;font-weight:700}
-  .alm-input{width:100%;background:var(--dark3);border:1px solid rgba(201,168,76,0.15);border-radius:10px;padding:14px 16px;font-size:16px;color:var(--cream);font-family:var(--font-body);outline:none;margin-bottom:14px;text-align:center;min-height:44px}
+  .alm-input{width:100%;background:var(--dark3);border:1px solid rgba(201,168,76,0.15);border-radius:10px;padding:14px 16px;font-size:16px;color:var(--cream);font-family:var(--font-body);outline:none;margin-bottom:14px;text-align:center;min-height:44px;box-sizing:border-box}
   .alm-input::placeholder{color:var(--cream3)}
-  .alm-btn{width:100%;padding:14px;background:var(--gold);border:none;border-radius:10px;font-family:var(--font-body);font-size:16px;font-weight:600;color:var(--dark);cursor:pointer;text-transform:uppercase;letter-spacing:0.1em;transition:all 0.2s;min-height:44px}
+  .alm-btn{width:100%;padding:14px;background:var(--gold);border:none;border-radius:10px;font-family:var(--font-body);font-size:16px;font-weight:600;color:var(--dark);cursor:pointer;text-transform:uppercase;letter-spacing:0.1em;transition:all 0.2s;min-height:44px;box-sizing:border-box}
   .alm-btn:active{transform:scale(0.98)}
   .alm-error{font-size:14px;color:#E03030;text-align:center;margin-bottom:14px;height:20px}
-  .alm-close{font-size:20px;color:var(--cream3);cursor:pointer;position:absolute;top:20px;right:20px}
+  .alm-close{font-size:20px;color:var(--cream3);cursor:pointer;position:absolute;top:20px;right:20px;min-height:44px;min-width:44px;display:flex;align-items:center;justify-content:center}
 
-  /* NAME PROMPT */
-  .name-prompt{position:absolute;inset:0;background:rgba(13,11,7,0.96);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 24px;z-index:10;border-radius:0}
-  
   /* SUNDAY VIEW */
   .sunday-view{padding:12px 16px 16px;display:flex;flex-direction:column;height:100%;overflow-y:auto}
   .sun-title{font-family:var(--font-display);font-size:24px;color:var(--cream);margin-bottom:1px;font-weight:600}
@@ -222,7 +219,7 @@
   .yt-embed{background:var(--dark3);border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,0.04);margin-bottom:14px;cursor:pointer;transition:all 0.2s;flex-shrink:0;min-height:140px}
   .yt-embed:hover{border-color:rgba(201,168,76,0.12);background:rgba(201,168,76,0.02)}
   .yt-thumb{width:100%;height:140px;background:var(--dark4);display:flex;align-items:center;justify-content:center;position:relative;flex-shrink:0}
-  .yt-play{width:48px;height:48px;background:rgba(224,48,48,0.85);border-radius:50%;display:flex;align-items:center;justify-content:center;transition:all 0.2s;box-shadow:0 2px 8px rgba(224,48,48,0.2)}
+  .yt-play{width:48px;height:48px;background:rgba(224,48,48,0.85);border-radius:50%;display:flex;align-items:center;justify-content:center;transition:all 0.2s;box-shadow:0 2px 8px rgba(224,48,48,0.2);min-height:48px;min-width:48px}
   .yt-play:hover{background:rgba(224,48,48,0.95);transform:scale(1.05)}
   .yt-play:active{transform:scale(0.95)}
   .yt-play svg{width:18px;height:18px;fill:#fff;margin-left:2px}
@@ -232,7 +229,7 @@
   .yt-live-badge{position:absolute;top:10px;left:10px;background:var(--red-live);color:#fff;font-size:11px;font-weight:600;padding:4px 10px;border-radius:4px;letter-spacing:0.1em}
 
   .social-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto;flex-shrink:0}
-  .social-card{background:var(--dark3);border-radius:10px;padding:14px;border:1px solid rgba(255,255,255,0.04);cursor:pointer;transition:all 0.2s;min-height:100px}
+  .social-card{background:var(--dark3);border-radius:10px;padding:14px;border:1px solid rgba(255,255,255,0.04);cursor:pointer;transition:all 0.2s;min-height:100px;min-width:0}
   .social-card:hover{border-color:rgba(255,255,255,0.08);background:rgba(255,255,255,0.01)}
   .social-card:active{transform:scale(0.98)}
   .sc-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:8px;transition:all 0.2s}
@@ -243,8 +240,8 @@
   .sc-arrow{font-size:10px;color:var(--cream3);margin-top:6px;opacity:0.6}
   
   /* NAV */
-  .bottom-nav{display:flex;border-top:1px solid rgba(255,255,255,0.03);padding:8px 0 calc(16px + var(--safe-bottom));background:var(--dark);position:relative;z-index:100;padding-left:var(--safe-left);padding-right:var(--safe-right);flex-shrink:0}
-  .nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;padding:4px;transition:all 0.2s;min-height:60px}
+  .bottom-nav{display:flex;border-top:1px solid rgba(255,255,255,0.03);padding:8px 0 calc(16px + var(--safe-bottom));background:var(--dark);position:relative;z-index:100;padding-left:var(--safe-left);padding-right:var(--safe-right);flex-shrink:0;width:100%}
+  .nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;padding:4px;transition:all 0.2s;min-height:60px;min-width:44px}
   .nav-item:active{transform:scale(0.95)}
   .nav-icon{width:24px;height:24px;fill:var(--cream3);transition:all 0.25s}
   .nav-icon.active{fill:var(--gold)}
@@ -260,8 +257,22 @@
     .np-title{font-size:16px}
     .arch-title,.sun-title,.admin-title{font-size:20px}
     .sc-title{font-size:14px}
-    .play-btn{width:60px;height:60px}
-    .status-bar,.search-bar{padding-left:12px;padding-right:12px}
+    .play-btn{width:60px;height:60px;min-width:60px;min-height:60px}
+    .live-header{padding:12px 12px 8px}
+    .chat-input-row{gap:4px;padding:8px 12px}
+    .search-bar{margin:0 12px 10px;width:calc(100% - 24px)}
+    .sermon-list{padding:0 12px}
+    .listeners-strip,.controls,.now-playing{padding-left:12px;padding-right:12px}
+  }
+
+  @media(max-width:480px) and (min-width:361px){
+    .app-shell{font-size:14px}
+    .live-header{padding:12px 12px 8px}
+    .church-name{font-size:26px}
+    .chat-input-row{gap:4px;padding:9px 12px}
+    .search-bar{margin:0 12px 10px;width:calc(100% - 24px)}
+    .sermon-list{padding:0 12px}
+    .listeners-strip,.controls,.now-playing{padding-left:12px;padding-right:12px}
   }
 
   @media(min-width:481px){
@@ -288,14 +299,14 @@
 
   <div class="name-prompt" id="namePrompt">
     <div id="userLoginPanel">
-      <div class="np-logo">Kingdom Gospel<br>Church</div>
+      <div class="np-logo">Kingdom Intergenerational<br>Mentors Churches</div>
       <div class="np-body">Welcome. Enter your name to<br>join the live broadcast.</div>
       <input class="np-input" id="nameInput" placeholder="Your name" />
-      <button class="np-btn" onclick="joinApp()">Join the Service</button>
+      <button class="np-btn" onclick="joinApp()">Join Broadcast</button>
       <p style="margin-top:16px;font-size:12px;color:var(--cream3);cursor:pointer;text-decoration:underline" onclick="showAdminLogin()">Admin?</p>
     </div>
     <div id="adminLoginPanel" style="display:none;width:100%">
-      <div class="np-logo">Kingdom Gospel<br>Church</div>
+      <div class="np-logo">Kingdom Intergenerational<br>Mentors Churches</div>
       <div style="font-size:13px;color:var(--gold);text-align:center;margin-bottom:18px">Admin Login</div>
       <input class="np-input" id="adminPasswordInput" type="password" placeholder="Admin password" />
       <button class="np-btn" onclick="tryAdminLogin()">Login as Admin</button>
@@ -316,7 +327,7 @@
     <div class="view active" id="view-live" style="flex:1;overflow-y:auto">
       <div class="live-header">
         <div class="live-badge" id="liveBadge" style="display:none"><span class="dot"></span>On Air</div>
-        <div class="church-name">Kingdom Gospel<br>Church</div>
+        <div class="church-name">Kingdom Intergenerational<br>Mentors Churches</div>
         <div class="church-sub">Lungujja · Daily Broadcast</div>
         <div class="waveform-area">
           <canvas id="waveCanvas" width="100" height="36"></canvas>
@@ -412,7 +423,7 @@
       <div class="sunday-view">
         <div class="sun-title">Sunday Service</div>
         <div class="sun-sub">Watch live or catch up on YouTube</div>
-        <div class="yt-embed" onclick="window.open('https://www.youtube.com/@KingdomGospelChurchLungujja', '_blank');" style="cursor:pointer;">
+        <div class="yt-embed" onclick="window.open('https://www.youtube.com/@KIMChurchesLungujja', '_blank');" style="cursor:pointer;">
           <div class="yt-thumb">
             <div style="position:absolute;inset:0;background:linear-gradient(135deg,#0D0B07 0%,#252219 50%,#0D0B07 100%);display:flex;align-items:center;justify-content:center">
               <svg width="60" height="40" viewBox="0 0 60 40"><rect width="60" height="40" rx="8" fill="rgba(224,48,48,0.9)"/><polygon points="24,10 24,30 44,20" fill="white"/></svg>
@@ -421,11 +432,11 @@
           </div>
           <div class="yt-info">
             <div class="yt-title">Sunday Service — May 4, 2025</div>
-            <div class="yt-meta">Kingdom Gospel Church · 234 watching</div>
+            <div class="yt-meta">Kingdom Intergenerational Mentors Churches · 234 watching</div>
           </div>
         </div>
         <div class="social-row">
-          <div class="social-card" onclick="window.open('https://www.youtube.com/@KingdomGospelChurchLungujja', '_blank');">
+          <div class="social-card" onclick="window.open('https://www.youtube.com/@KIMChurchesLungujja', '_blank');">
             <div class="sc-icon yt">
               <svg width="18" height="13" viewBox="0 0 18 13"><path d="M17.6 2S17.4.8 16.8.2C16.1-.5 15.3-.5 15 -.5 12.5-.7 9 -.7 9-.7s-3.5 0-6 .2c-.3.1-1.1.1-1.8.7C.7.8.4 2 .4 2S.1 3.4.1 4.8v1.3c0 1.4.3 2.8.3 2.8s.3 1.2.9 1.8c.7.7 1.6.6 2 .7 1.5.1 6.7.2 6.7.2s3.5 0 6-.2c.3-.1 1.1-.1 1.8-.7.6-.6.9-1.8.9-1.8s.3-1.4.3-2.8V4.8c0-1.4-.3-2.8-.3-2.8zM7.2 8.7V3.6l4.9 2.6-4.9 2.5z" fill="rgb(224,48,48)"/></svg>
             </div>

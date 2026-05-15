@@ -1,4 +1,4 @@
-# KGC Radio Frontend/Backend Testing Guide
+# KIM Churches Radio Frontend/Backend Testing Guide
 
 ## System Status
 ✅ Backend: Running on `http://localhost:4000`

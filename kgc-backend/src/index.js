@@ -78,12 +78,12 @@ async function main() {
   await fastify.listen({ port: PORT, host: "0.0.0.0" });
 
   console.log(`
-╔═══════════════════════════════════════════╗
-║   Kingdom Gospel Church — Radio Backend   ║
-╠═══════════════════════════════════════════╣
+╔════════════════════════════════════════════════════════════╗
+║   KIM Churches — Radio Backend                             ║
+╠════════════════════════════════════════════════════════════╣
 ║  HTTP  →  http://localhost:${PORT}           ║
 ║  WS    →  ws://localhost:${PORT}             ║
-╚═══════════════════════════════════════════╝
+╚════════════════════════════════════════════════════════════╝
   `);
   console.log(`[boot] Frontend origin: ${FRONTEND_URL}`);
   console.log(`[boot] Node ${process.version}`);

@@ -801,4 +801,4 @@ export function setupBroadcastListeners(callbacks = {}) {
   });
 }
 
-console.log("[main] KGC Radio client initialized");
+console.log("[main] KIM Churches Radio client initialized");
