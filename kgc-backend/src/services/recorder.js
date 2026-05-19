@@ -37,7 +37,7 @@ async function startRecording(producer) {
           mimeType: "audio/opus",
           kind: "audio",
           clockRate: 48000,
-          channels: 2,
+          channels: 1,
           payloadType: 100,
           parameters: {},
           rtcpFeedback: [],
@@ -49,8 +49,8 @@ async function startRecording(producer) {
   });
 
   // 3. Connect transport to FFmpeg's listening port
-  const ffmpegPort = 20000 + Math.floor(Math.random() * 1000);
-  const rtcpPort = ffmpegPort + 1;
+  const ffmpegPort = 20000;
+  const rtcpPort = 20001;
 
   await transport.connect({
     ip: "127.0.0.1",
@@ -140,7 +140,7 @@ async function startRecording(producer) {
 }
 
 // ─── Stop recording ───────────────────────────────────────────────────────────
-async function stopRecording(sermonTitle = null) {
+async function stopRecording(sermonTitle = null, discard = false) {
   if (!activeRecording) return null;
 
   const {
@@ -182,13 +182,21 @@ async function stopRecording(sermonTitle = null) {
     `[recorder] Recording finalized — session: ${sessionId}, duration: ${formatDuration(durationSeconds)}, size: ${formatSize(fileSize)}, path: ${localPath}`,
   );
 
+  // 4. If cancelled within grace period, discard without uploading
+  if (discard) {
+    try { fs.unlinkSync(localPath); } catch {}
+    console.log('[recorder] Recording discarded (cancelled within grace period)');
+    return { sessionId, filename, durationSeconds, fileSize, discarded: true };
+  }
+
   // 4. Upload to Cloudflare R2 in background (don't block the response)
   // Use a Promise-based approach with timeout protection instead of setImmediate
   const uploadPromise = (async () => {
     try {
       console.log(`[recorder] Upload starting for ${filename}`);
 
-      const title = sermonTitle || buildDefaultTitle();
+      const rawTitle = sermonTitle || buildDefaultTitle();
+      const title = rawTitle.replace(/[^\x20-\x7E]/g, '').replace(/[\r\n]/g, ' ').trim().slice(0, 200);
       const r2Key = `sermons/${dayjs().format("YYYY/MM")}/${filename}`;
 
       // Upload with timeout (30s should be sufficient for sermon files)
@@ -242,7 +250,7 @@ async function stopRecording(sermonTitle = null) {
 // SDP = Session Description Protocol — tells FFmpeg what to expect on which port
 function buildSdp(port, rtpParameters) {
   const codec = rtpParameters.codecs[0];
-  const channels = codec.channels || 2;
+  const channels = codec.channels || 1;
   return [
     "v=0",
     "o=- 0 0 IN IP4 127.0.0.1",

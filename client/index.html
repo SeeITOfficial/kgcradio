@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <!-- #region -->
@@ -43,15 +43,15 @@
   .signal-bars span:nth-child(3){height:10px}
   .signal-bars span:nth-child(4){height:13px;opacity:0.35}
 
-  .tabs{display:flex;border-bottom:1px solid rgba(255,255,255,0.03);padding:0 0;background:var(--dark);flex-shrink:0;overflow-x:auto;overflow-y:hidden}
-  .tab{flex:1;padding:12px 8px;font-size:11px;font-weight:700;letter-spacing:0.1em;text-align:center;cursor:pointer;color:var(--cream3);text-transform:uppercase;border-bottom:3px solid transparent;transition:all 0.3s;position:relative;white-space:nowrap;min-height:44px;display:flex;align-items:center;justify-content:center}
+  .tabs{display:flex;border-bottom:2px solid rgba(255,255,255,0.08);padding:0 0;background:var(--dark);flex-shrink:0;overflow-x:auto;overflow-y:hidden}
+  .tab{flex:1;padding:12px 18px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-align:center;cursor:pointer;color:var(--cream3);text-transform:uppercase;border-bottom:3px solid transparent;transition:all 0.3s;position:relative;white-space:nowrap;height:62px;display:flex;align-items:center;justify-content:center}
   .tab.active{color:var(--gold);border-bottom-color:var(--gold)}
   
   .view{display:none;flex-direction:column;flex:1;overflow-y:auto;overflow-x:hidden;min-height:0;width:100%}
   .view.active{display:flex}
   
   /* LIVE VIEW */
-  .live-header{background:linear-gradient(180deg,var(--dark3) 0%,var(--dark) 100%);padding:12px 16px 8px;border-bottom:1px solid rgba(201,168,76,0.04);flex-shrink:0}
+  .live-header{background:linear-gradient(180deg,var(--dark3) 0%,var(--dark) 100%);padding:24px 16px 8px 16px;border-bottom:1px solid rgba(201,168,76,0.04);flex-shrink:0}
   .live-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(224,48,48,0.12);border:1px solid rgba(224,48,48,0.25);border-radius:20px;padding:5px 14px;font-size:11px;font-weight:600;color:#E03030;letter-spacing:0.12em;text-transform:uppercase;margin:0}
   .live-badge .dot{width:7px;height:7px;background:#E03030;border-radius:50%;animation:pulse 1.5s infinite}
   @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.5;transform:scale(0.7)}}
@@ -291,8 +291,34 @@
   @keyframes mic-wiggle{0%,100%{d:path("M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z")}50%{d:path("M11 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z")}}
   @keyframes pulse-btn{0%,100%{box-shadow:0 0 0 0 rgba(224,48,48,0.7)}50%{box-shadow:0 0 0 6px rgba(224,48,48,0)}}
   @keyframes slideUp{from{opacity:0;transform:translateX(-50%) translateY(20px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
-</style>
 
+  /* CATEGORY MODAL */
+  #categoryModal{position:fixed;inset:0;background:rgba(0,0,0,0.8);display:none;align-items:center;justify-content:center;z-index:1000}
+  #categoryModal.active{display:flex}
+  #categoryModal .category-card{background:var(--dark3);border-radius:16px;padding:24px;max-width:320px;width:90%;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,0.6)}
+  #categoryModal .cat-title{font-family:var(--font-display);font-size:20px;font-weight:700;color:var(--cream);margin-bottom:8px;text-align:center}
+  #categoryModal .cat-text{font-size:14px;color:var(--cream3);text-align:center;margin-bottom:20px;line-height:1.5}
+  #categoryModal .cat-chips{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px;max-height:200px;overflow-y:auto}
+  #categoryModal .cat-chips::-webkit-scrollbar{width:3px}
+  #categoryModal .cat-chips::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.2);border-radius:2px}
+  #categoryModal .cat-chip{padding:10px 12px;border-radius:10px;font-size:12px;font-weight:600;border:1px solid rgba(201,168,76,0.2);background:rgba(255,255,255,0.03);color:var(--cream3);cursor:pointer;transition:all 0.2s;white-space:nowrap;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center}
+  #categoryModal .cat-chip:hover{border-color:rgba(201,168,76,0.4);background:rgba(201,168,76,0.08)}
+  #categoryModal .cat-chip.selected{background:rgba(201,168,76,0.25);border-color:var(--gold);color:var(--gold);font-weight:700}
+  #categoryModal .cat-input-row{display:flex;gap:6px;margin-bottom:16px;align-items:stretch}
+  #categoryModal .cat-input{flex:1;background:var(--dark4);border:1px solid rgba(201,168,76,0.2);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--cream);font-family:var(--font-body);outline:none;min-height:44px;box-sizing:border-box}
+  #categoryModal .cat-input::placeholder{color:var(--cream3)}
+  #categoryModal .cat-add-btn{background:rgba(201,168,76,0.15);border:1px solid rgba(201,168,76,0.3);border-radius:8px;padding:10px 14px;color:var(--gold);cursor:pointer;font-size:12px;font-weight:600;font-family:var(--font-body);transition:all 0.2s;white-space:nowrap;min-height:44px}
+  #categoryModal .cat-add-btn:hover{background:rgba(201,168,76,0.25)}
+  #categoryModal .cat-buttons{display:flex;gap:10px;justify-content:flex-end}
+  #categoryModal .cat-skip-btn{background:none;border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:10px 20px;color:var(--cream3);cursor:pointer;font-size:13px;font-weight:600;font-family:var(--font-body);transition:all 0.2s;min-height:44px}
+  #categoryModal .cat-skip-btn:hover{border-color:rgba(255,255,255,0.4);color:var(--cream)}
+  #categoryModal .cat-save-btn{background:var(--gold);border:none;border-radius:8px;padding:10px 20px;color:var(--dark);cursor:pointer;font-size:13px;font-weight:600;font-family:var(--font-body);transition:all 0.2s;min-height:44px}
+  #categoryModal .cat-save-btn:hover{background:var(--gold-light)}
+  #categoryModal .cat-save-btn:disabled{background:var(--cream3);cursor:not-allowed}
+</style>
+</head>
+
+<body>
 <div class="app-shell" id="app">
 
   <audio id="audioPlayer" style="display:none"></audio>
@@ -315,7 +341,7 @@
     </div>
   </div>
 
-  <div id="mainContent" style="display:none;flex-direction:column;height:100%">
+  <div id="mainContent" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden">
     <div class="tabs">
       <div class="tab active" id="tab-live" onclick="switchTab('live',this)">Live</div>
       <div class="tab" id="tab-archive" onclick="switchTab('archive',this)">Archive</div>
@@ -338,9 +364,17 @@
         <div class="np-title" id="npTitle">Offline</div>
         <div class="np-meta" id="npBroadcaster">No active broadcast</div>
       </div>
-      <div class="controls">
+      <div class="controls" style="gap:30px">
+        <button class="ctrl-btn" id="rewindBtn" onclick="skipTime(-10)" title="Rewind 10s" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;min-height:auto;min-width:auto">
+          <svg viewBox="0 0 24 24" style="width:28px;height:28px;fill:currentColor"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none"/><path d="M8 12a4 4 0 0 0 4 4M8 8v4h4" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+          <span style="font-size:10px;color:var(--cream3);font-weight:600">-10s</span>
+        </button>
         <button class="play-btn" id="playBtn" onclick="handlePlay()">
           <svg viewBox="0 0 24 24" id="playIcon"><polygon points="6,3 20,12 6,21" fill="var(--dark)"/></svg>
+        </button>
+        <button class="ctrl-btn" id="forwardBtn" onclick="skipTime(10)" title="Forward 10s" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;min-height:auto;min-width:auto">
+          <svg viewBox="0 0 24 24" style="width:28px;height:28px;fill:currentColor"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none"/><path d="M16 12a4 4 0 0 1-4 4M16 8v4h-4" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+          <span style="font-size:10px;color:var(--cream3);font-weight:600">+10s</span>
         </button>
       </div>
       <div class="listeners-strip">
@@ -378,12 +412,7 @@
         <div class="arch-sub">Audio library — all messages</div>
       </div>
       <input class="search-bar" placeholder="Search sermons..." />
-      <div class="filter-chips">
-        <div class="chip active">All</div>
-        <div class="chip">This Week</div>
-        <div class="chip">Devotions</div>
-        <div class="chip">Teachings</div>
-        <div class="chip">Prayer</div>
+      <div class="filter-chips" id="filterChips">
       </div>
       <div class="sermon-list">
         <div class="sermon-card" style="border-color:rgba(201,168,76,0.25)">
@@ -404,7 +433,7 @@
           <div class="sc-meta"><span class="sc-date">Yesterday, 6:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
         </div>
         <div class="sermon-card">
-          <div class="sc-top"><div class="sc-title">Good Morning — God Is Already There</div><div class="sc-dur">5:14</div></div>
+          <div class="sc-top"><div class="sc-title">Good Morning ” God Is Already There</div><div class="sc-dur">5:14</div></div>
           <div class="sc-meta"><span class="sc-date">Yesterday, 7:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
         </div>
         <div class="sermon-card">
@@ -412,7 +441,7 @@
           <div class="sc-meta"><span class="sc-date">Apr 29, 6:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
         </div>
         <div class="sermon-card">
-          <div class="sc-top"><div class="sc-title">Good Morning — You Are Not Forgotten</div><div class="sc-dur">4:48</div></div>
+          <div class="sc-top"><div class="sc-title">Good Morning ” You Are Not Forgotten</div><div class="sc-dur">4:48</div></div>
           <div class="sc-meta"><span class="sc-date">Apr 29, 7:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
         </div>
       </div>
@@ -459,7 +488,7 @@
     <!-- ADMIN VIEW -->
     <div class="view" id="view-admin" style="flex:1;overflow-y:auto">
       <div class="admin-view">
-        <div class="admin-title">Broadcast Console</div>
+        <div class="admin-title">Broadcast Studio</div>
         <div class="admin-sub">Admin access only</div>
         <div class="go-live-card">
           <div class="gl-status"><div class="gl-dot" id="adminDot"></div><span class="gl-label" id="adminStatusLabel">Ready to broadcast</span></div>
@@ -472,6 +501,14 @@
           </div>
           <input id="broadcastTitleInput" class="chat-input" placeholder="Today's message title (optional)" style="margin-bottom:12px;border-radius:10px;padding:10px 14px;width:100%" />
           <button class="big-live-btn" id="goLiveBtn" onclick="handleGoLive()" ontouchend="event.preventDefault(); handleGoLive()">Go Live</button>
+          <div id="notifyPanel" style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+            <div style="font-size:11px;color:var(--cream3);text-align:center;margin-bottom:2px">Schedule &amp; notify listeners</div>
+            <div style="display:flex;gap:8px">
+              <button class="ctrl-btn" id="schedBtn5" style="flex:1;padding:10px 6px;font-size:12px;border-radius:8px;background:var(--dark3);border:1px solid rgba(201,168,76,0.3);color:var(--gold);cursor:pointer" onclick="scheduleAutoLive(5)">&#9201; In 5 min</button>
+              <button class="ctrl-btn" id="schedBtn10" style="flex:1;padding:10px 6px;font-size:12px;border-radius:8px;background:var(--dark3);border:1px solid rgba(201,168,76,0.3);color:var(--gold);cursor:pointer" onclick="scheduleAutoLive(10)">&#9201; In 10 min</button>
+            </div>
+            <div id="schedCountdownDisplay" style="display:none;text-align:center;padding:10px;background:var(--dark3);border-radius:8px;border:1px solid rgba(201,168,76,0.3)">
+              <div style="font-size:11px;color:var(--cream3);margin-bottom:4px">Auto-starting in</div>
         </div>
 
         <div id="speakerRequestsPanel" style="display:none;background:var(--dark3);border-radius:14px;padding:14px;border:1px solid rgba(255,255,255,0.05);margin-bottom:16px">
@@ -520,6 +557,23 @@
       </div>
     </div>
   </div>
+
+  <!-- Category Modal -->
+  <div id="categoryModal">
+    <div class="category-card">
+      <div class="cat-title">Save Recording</div>
+      <div class="cat-text">Choose a category for this sermon:</div>
+      <div class="cat-chips" id="categoryChips"></div>
+      <div class="cat-input-row">
+        <input class="cat-input" id="newCategoryInput" placeholder="Add category" />
+        <button class="cat-add-btn" id="addCategoryBtn">Add</button>
+      </div>
+      <div class="cat-buttons">
+        <button class="cat-skip-btn" id="categorySkipBtn">Skip</button>
+        <button class="cat-save-btn" id="categorySaveBtn" disabled>Save</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script type="module">
@@ -538,11 +592,13 @@ let speakState = 'idle';
 let broadcastTitle = '';
 let broadcasterName = '';
 let hasJoined = false;
+let activeListenerCount = 0;
+let messageCleanupInterval = null;
 
 function joinApp() {
   if (hasJoined) return;
 
-  if (localStorage.getItem('kgcAdminToken') === 'kgcadmin2026' && window.__kgcAdminSession === true) {
+  if (localStorage.getItem('kgcAdminToken') === 'churchradio2026' && window.__kgcAdminSession === true) {
     isAdmin = true;
   }
 
@@ -557,7 +613,9 @@ function joinApp() {
   const mc = document.getElementById('mainContent');
   mc.style.display = 'flex';
   mc.style.flexDirection = 'column';
-  mc.style.height = '100%';
+  mc.style.flex = '1';
+  mc.style.minHeight = '0';
+  mc.style.overflow = 'hidden';
 
   if (isAdmin) {
     document.getElementById('tab-admin').style.display = '';
@@ -566,8 +624,14 @@ function joinApp() {
 
   startWaveform();
 
+  // Start message cleanup every minute
+  if (messageCleanupInterval) clearInterval(messageCleanupInterval);
+  messageCleanupInterval = setInterval(cleanupOldMessages, 60000);
+  cleanupOldMessages();
+
   const socket = getSocket();
   socket.emit('joinLive', { name: userName });
+  setTimeout(() => requestNotificationPermission(), 3000);
 
   document.getElementById('micRequestBtn').style.display = 'none';
 
@@ -577,6 +641,7 @@ function joinApp() {
   });
 
   setupListenerUpdates((count, listeners) => {
+    activeListenerCount = count;
     updateListenerCount(count, listeners);
   });
 
@@ -606,7 +671,7 @@ function joinApp() {
 
       document.getElementById('micRequestBtn').style.display = '';
 
-      // Always try to start listening — reset state first
+      // Always try to start listening ” reset state first
       if (isListening) {
         await stopListening().catch(() => {});
         isListening = false;
@@ -616,6 +681,7 @@ function joinApp() {
         try {
           await startListening('#audioPlayer');
           isListening = true;
+          updateChatLabel();
           // Update play button to show pause
           const playIcon = document.getElementById('playIcon');
           if (playIcon) playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
@@ -635,6 +701,7 @@ function joinApp() {
 
       if (isListening) stopListening();
       isListening = false;
+      updateChatLabel();
       document.getElementById('liveBadge').style.display = 'none';
       const tabLive = document.getElementById('tab-live');
       if (tabLive) { tabLive.style.background = ''; tabLive.style.color = ''; }
@@ -650,7 +717,7 @@ function joinApp() {
       const btn = document.getElementById('micRequestBtn');
       btn.classList.remove('requested');
       btn.classList.add('speaking');
-      btn.title = 'You are live — tap to turn off mic';
+      btn.title = 'You are live ” tap to turn off mic';
       try {
         await startSpeaking();
         showToast('✅ You are LIVE! Everyone can hear you.' + (mode === 'solo' ? ' (Pastor only)' : ''), 5000);
@@ -739,6 +806,18 @@ function joinApp() {
   }
 
   loadArchive();
+  initializeCategories();
+
+  // Set up audio player end listener
+  const audioPlayer = document.getElementById('audioPlayer');
+  audioPlayer.addEventListener('ended', () => {
+    isListening = false;
+    updateChatLabel();
+    const playIcon = document.getElementById('playIcon');
+    if (playIcon) playIcon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
+    const npTitle = document.getElementById('npTitle');
+    if (npTitle) npTitle.textContent = 'Offline';
+  });
 
   if (isAdmin) {
     document.getElementById('tab-admin').style.display = '';
@@ -749,10 +828,28 @@ function joinApp() {
   if (searchBar) {
     searchBar.addEventListener('keyup', (e) => {
       const query = e.target.value.toLowerCase();
-      const cards = document.querySelectorAll('.sermon-card');
+      const cards = document.querySelectorAll('[data-sermon-key]');
+      const activeCategory = document.querySelector('.chip.active')?.textContent || 'All';
+      const bookmarks = JSON.parse(localStorage.getItem('kgcBookmarks') || '[]');
+
       cards.forEach(card => {
         const title = card.querySelector('.sc-title').textContent.toLowerCase();
-        card.style.display = title.includes(query) ? '' : 'none';
+        const matchesSearch = title.includes(query);
+
+        let matchesCategory = false;
+        const cardCategory = card.getAttribute('data-category');
+
+        if (activeCategory === 'All') {
+          matchesCategory = true;
+        } else if (activeCategory === 'This Week') {
+          matchesCategory = isThisWeek(card.getAttribute('data-recorded-at'));
+        } else if (activeCategory === 'Bookmarks') {
+          matchesCategory = bookmarks.includes(card.getAttribute('data-sermon-key'));
+        } else {
+          matchesCategory = cardCategory === activeCategory;
+        }
+
+        card.style.display = (matchesSearch && matchesCategory) ? '' : 'none';
       });
     });
   }
@@ -798,7 +895,7 @@ function hideAdminLogin() {
 
 function tryAdminLogin() {
   const pw = document.getElementById('adminPasswordInput').value.trim();
-  if (pw === 'kgcadmin2026') {
+  if (pw === 'churchradio2026') {
     isAdmin = true;
     localStorage.setItem('kgcAdminToken', pw);
     window.__kgcAdminSession = true;
@@ -920,6 +1017,110 @@ function toggleMuteSpeaker(socketId, btn) {
   });
 }
 
+function getDefaultCategories() {
+  return ['All', 'This Week', 'Bookmarks', 'Teachings', 'Devotions', 'Prayer'];
+}
+
+function initializeCategories() {
+  const stored = localStorage.getItem('kgcCategories');
+  if (!stored) {
+    localStorage.setItem('kgcCategories', JSON.stringify(getDefaultCategories()));
+  }
+  renderFilterChips();
+  applyFilters('All');
+}
+
+function renderFilterChips() {
+  const categories = JSON.parse(localStorage.getItem('kgcCategories') || '[]');
+  const container = document.getElementById('filterChips');
+  if (!container) return;
+
+  container.innerHTML = '';
+
+  categories.forEach(cat => {
+    const chip = document.createElement('div');
+    chip.className = 'chip' + (cat === 'All' ? ' active' : '');
+    chip.textContent = cat;
+    chip.style.cursor = 'pointer';
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      applyFilters(cat);
+    });
+    container.appendChild(chip);
+  });
+
+  if (isAdmin) {
+    const addChip = document.createElement('div');
+    addChip.className = 'chip';
+    addChip.textContent = '+';
+    addChip.style.cursor = 'pointer';
+    addChip.style.minWidth = '44px';
+    addChip.style.justifyContent = 'center';
+    addChip.addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.placeholder = 'Category name';
+      input.style.cssText = 'background:var(--dark3);border:1px solid rgba(201,168,76,0.3);border-radius:20px;padding:8px 12px;font-size:12px;color:var(--cream);font-family:var(--font-body);outline:none;width:150px;height:44px';
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const newCat = input.value.trim();
+          if (newCat && !categories.includes(newCat)) {
+            categories.push(newCat);
+            localStorage.setItem('kgcCategories', JSON.stringify(categories));
+            renderFilterChips();
+          }
+        }
+      });
+      addChip.replaceWith(input);
+      input.focus();
+    });
+    container.appendChild(addChip);
+  }
+}
+
+function isThisWeek(date) {
+  const now = new Date(date);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const dayOfWeek = today.getDay();
+  const sundayOffset = dayOfWeek === 0 ? 0 : dayOfWeek;
+  const sunday = new Date(today);
+  sunday.setDate(today.getDate() - sundayOffset);
+
+  const saturday = new Date(sunday);
+  saturday.setDate(sunday.getDate() + 6);
+  saturday.setHours(23, 59, 59, 999);
+
+  const checkDate = new Date(now);
+  checkDate.setHours(0, 0, 0, 0);
+
+  return checkDate >= sunday && checkDate <= saturday;
+}
+
+function applyFilters(category) {
+  const cards = document.querySelectorAll('[data-sermon-key]');
+  const bookmarks = JSON.parse(localStorage.getItem('kgcBookmarks') || '[]');
+
+  cards.forEach(card => {
+    let show = false;
+
+    if (category === 'All') {
+      show = true;
+    } else if (category === 'This Week') {
+      const dateStr = card.querySelector('.sc-date')?.textContent || '';
+      show = isThisWeek(card.getAttribute('data-recorded-at'));
+    } else if (category === 'Bookmarks') {
+      show = bookmarks.includes(card.getAttribute('data-sermon-key'));
+    } else {
+      show = card.getAttribute('data-category') === category;
+    }
+
+    card.style.display = show ? '' : 'none';
+  });
+}
+
 async function loadArchive() {
   try {
     const res = await fetch(SERVER_URL + '/api/sermons');
@@ -933,136 +1134,284 @@ async function loadArchive() {
       const durationStr = `${durationMin}:${durationSec < 10 ? '0' : ''}${durationSec}`;
 
       const date = new Date(sermon.recordedAt);
-      const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) +
-                      (date.getFullYear() !== new Date().getFullYear() ? ', ' + date.getFullYear() : '');
+      const month = date.toLocaleString('en-US', { month: 'short' });
+      const day = date.getDate();
       const timeStr = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+      const dateStr = `${month} ${day} · ${timeStr}`;
 
       const card = document.createElement('div');
       card.className = 'sermon-card';
+      card.setAttribute('data-sermon-key', sermon.key);
+      card.setAttribute('data-category', sermon.category || 'Uncategorized');
+      card.setAttribute('data-recorded-at', sermon.recordedAt);
+      card.style.cssText = 'min-height:80px;padding:16px;display:flex;flex-direction:column;gap:0;background:var(--dark3);border-radius:10px;border:1px solid rgba(255,255,255,0.04);cursor:pointer;transition:all 0.2s';
+
       card.innerHTML = `
-        <div class="sc-top">
-          <div class="sc-title">${escapeHtml(sermon.title)}</div>
-          <div><div class="sc-dur">${durationStr}</div><div class="sc-playing"><span></span><span></span><span></span></div></div>
-        </div>
-        <div class="sc-meta">
-          <span class="sc-date">${dateStr}, ${timeStr}</span>
-          <div class="sc-actions">
-            <button class="sc-btn" style="display:${isAdmin ? 'flex' : 'none'}" data-action="rename">
-              <svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
-            </button>
-            <button class="sc-btn">
-              <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
-            </button>
-            <button class="sc-btn">
-              <svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg>
-            </button>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px">
+          <div style="flex:1;min-width:0">
+            <div class="sc-title" style="font-size:16px;font-weight:700;color:var(--cream);margin-bottom:6px;word-wrap:break-word;overflow-wrap:break-word">${escapeHtml(sermon.title)}</div>
+            <div style="font-size:12px;color:var(--cream3)">${dateStr}</div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:12px;flex-shrink:0">
+            <div style="font-size:14px;color:var(--cream3);font-weight:600">${durationStr}</div>
+            <div style="display:flex;gap:16px;align-items:center">
+              <button class="sermon-btn sermon-download" style="background:none;border:none;color:var(--cream3);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s;padding:0;width:24px;height:24px" title="Download"><svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:currentColor;stroke-width:1.5;fill:none"><path d="M12 2v12M5 9l7 7 7-7M3 21h18"/></svg></button>
+              <button class="sermon-btn sermon-share" style="background:none;border:none;color:var(--cream3);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s;padding:0;width:24px;height:24px" title="Share"><svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:currentColor;stroke-width:1.5;fill:none"><path d="M22 2l-7 7M22 2h-7M22 2v7M2 12v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-8"/></svg></button>
+              <button class="sermon-btn sermon-bookmark" style="background:none;border:none;color:var(--cream3);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s;padding:0;width:24px;height:24px" title="Bookmark"><svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:currentColor;stroke-width:1.5;fill:none"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></button>
+            </div>
           </div>
         </div>
       `;
 
       card.addEventListener('click', (e) => {
-        if (!e.target.closest('.sc-btn')) {
-          const ap = document.getElementById('audioPlayer');
-          ap.src = sermon.streamUrl;
-          ap.play();
+        if (e.target.classList.contains('sermon-btn')) return;
+        const ap = document.getElementById('audioPlayer');
+        ap.src = sermon.streamUrl;
+
+        const playPromise = ap.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(err => {
+            console.error('Playback error:', err);
+            showToast('Failed to play sermon');
+          });
         }
+
+        isListening = true;
+        updateChatLabel();
+
+        // Update now playing display
+        const npTitle = document.getElementById('npTitle');
+        if (npTitle) npTitle.textContent = sermon.title;
+
+        const npBroadcaster = document.getElementById('npBroadcaster');
+        if (npBroadcaster) {
+          const date = new Date(sermon.recordedAt);
+          const month = date.toLocaleString('en-US', { month: 'short' });
+          const day = date.getDate();
+          const timeStr = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+          npBroadcaster.textContent = `${month} ${day} · ${timeStr}`;
+        }
+
+        const npLabel = document.getElementById('npLabel');
+        if (npLabel) npLabel.textContent = 'NOW PLAYING';
+
+        // Update play button to pause icon
+        const playIcon = document.getElementById('playIcon');
+        if (playIcon) playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
+
+        // Switch to Live tab
+        switchTab('live');
+
+        updatePlayingSermonIndicators(sermon.key);
       });
 
-      const buttons = card.querySelectorAll('.sc-btn');
-      const renameBtn = buttons[0];
-      const downloadBtn = buttons[1];
-      const shareBtn = buttons[2];
+      if (isAdmin) {
+        const renameBtn = document.createElement('button');
+        renameBtn.className = 'sermon-btn sermon-rename';
+        renameBtn.textContent = 'Rename';
+        renameBtn.style.cssText = 'background:none;border:1px solid rgba(255,255,255,0.1);color:var(--cream3);min-height:36px;padding:0 12px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;transition:all 0.15s';
+        card.querySelector('div:last-child').appendChild(renameBtn);
+      }
 
-      renameBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (!isAdmin) return;
-        const titleEl = card.querySelector('.sc-title');
-        const originalTitle = sermon.title;
-        const currentTitle = titleEl.textContent;
-
-        titleEl.innerHTML = `
-          <div style="display:flex;gap:6px;align-items:center;margin:-4px 0">
-            <input class="rename-input" type="text" value="${escapeHtml(currentTitle)}" style="flex:1;background:var(--dark3);border:1px solid rgba(201,168,76,0.3);border-radius:6px;padding:6px 8px;font-size:15px;color:var(--cream);font-family:var(--font-body);outline:none" />
-            <button class="rename-save" style="background:var(--green);border:none;border-radius:4px;padding:4px 10px;cursor:pointer;font-size:11px;color:var(--dark);font-weight:600;font-family:var(--font-body)">Save</button>
-            <button class="rename-cancel" style="background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:4px;padding:4px 10px;cursor:pointer;font-size:11px;color:var(--cream3);font-family:var(--font-body)">Cancel</button>
-          </div>
-        `;
-
-        const input = titleEl.querySelector('.rename-input');
-        const saveBtn = titleEl.querySelector('.rename-save');
-        const cancelBtn = titleEl.querySelector('.rename-cancel');
-
-        input.focus();
-        input.select();
-
-        const doSave = async () => {
-          const newTitle = input.value.trim();
-          if (!newTitle) {
-            showToast('Title cannot be empty');
-            return;
-          }
-
-          try {
-            const res = await fetch(SERVER_URL + '/api/sermons/' + btoa(sermon.key), {
-              method: 'PATCH',
-              headers: {
-                'x-admin-secret': localStorage.getItem('kgcAdminToken') || 'churchradio2026',
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({ title: newTitle })
-            });
-
-            if (!res.ok) throw new Error('Rename failed');
-            sermon.title = newTitle;
-            titleEl.textContent = newTitle;
-            showToast('✏️ Sermon renamed');
-          } catch (err) {
-            console.error('Rename error:', err);
-            titleEl.textContent = originalTitle;
-            showToast('Failed to rename sermon');
-          }
-        };
-
-        const doCancel = () => {
-          titleEl.textContent = originalTitle;
-        };
-
-        saveBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          doSave();
-        });
-
-        cancelBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          doCancel();
-        });
-
-        input.addEventListener('keydown', (e) => {
-          e.stopPropagation();
-          if (e.key === 'Enter') doSave();
-          if (e.key === 'Escape') doCancel();
-        });
-      });
-
+      const downloadBtn = card.querySelector('.sermon-download');
       downloadBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        window.open(sermon.downloadUrl);
+        const a = document.createElement('a');
+        a.href = sermon.downloadUrl;
+        a.download = sermon.filename || sermon.title + '.opus';
+        a.target = '_blank';
+        a.click();
+      });
+      downloadBtn.addEventListener('mouseover', () => {
+        downloadBtn.style.color = 'var(--gold)';
+      });
+      downloadBtn.addEventListener('mouseout', () => {
+        downloadBtn.style.color = 'var(--cream3)';
       });
 
+      const shareBtn = card.querySelector('.sermon-share');
       shareBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
+        const shareMessage = `Listen to this sermon from Kingdom Gospel Church: ${sermon.title}\n\nStream or download: ${sermon.streamUrl}\n\nJoin the radio app: https://radio.gospelmentors.org`;
+
         if (navigator.share) {
           try {
-            await navigator.share({ url: sermon.streamUrl });
+            await navigator.share({
+              title: sermon.title,
+              text: shareMessage,
+              url: 'https://radio.gospelmentors.org'
+            });
           } catch (err) {
             if (err.name !== 'AbortError') console.error('Share failed:', err);
           }
         } else {
-          navigator.clipboard.writeText(sermon.streamUrl).then(() => {
-            console.log('URL copied to clipboard');
+          navigator.clipboard.writeText(shareMessage).then(() => {
+            showToast('Link copied to clipboard');
           });
         }
       });
+      shareBtn.addEventListener('mouseover', () => {
+        shareBtn.style.color = 'var(--gold)';
+      });
+      shareBtn.addEventListener('mouseout', () => {
+        shareBtn.style.color = 'var(--cream3)';
+      });
+
+      const bookmarkBtn = card.querySelector('.sermon-bookmark');
+      const bookmarks = JSON.parse(localStorage.getItem('kgcBookmarks') || '[]');
+      const isBookmarked = bookmarks.includes(sermon.key);
+
+      const updateBookmarkIcon = (bookmarked) => {
+        if (bookmarked) {
+          bookmarkBtn.innerHTML = '<svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:currentColor;stroke-width:1.5;fill:currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+          bookmarkBtn.style.color = 'var(--gold)';
+        } else {
+          bookmarkBtn.innerHTML = '<svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:currentColor;stroke-width:1.5;fill:none"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+          bookmarkBtn.style.color = 'var(--cream3)';
+        }
+      };
+
+      updateBookmarkIcon(isBookmarked);
+
+      bookmarkBtn.addEventListener('mouseover', () => {
+        bookmarkBtn.style.color = 'var(--gold)';
+      });
+      bookmarkBtn.addEventListener('mouseout', () => {
+        const isCurrentlyBookmarked = JSON.parse(localStorage.getItem('kgcBookmarks') || '[]').includes(sermon.key);
+        bookmarkBtn.style.color = isCurrentlyBookmarked ? 'var(--gold)' : 'var(--cream3)';
+      });
+      bookmarkBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const bookmarks = JSON.parse(localStorage.getItem('kgcBookmarks') || '[]');
+        const idx = bookmarks.indexOf(sermon.key);
+        if (idx >= 0) {
+          bookmarks.splice(idx, 1);
+          updateBookmarkIcon(false);
+          showToast('Bookmark removed');
+        } else {
+          bookmarks.push(sermon.key);
+          updateBookmarkIcon(true);
+          showToast('Bookmarked');
+        }
+        localStorage.setItem('kgcBookmarks', JSON.stringify(bookmarks));
+        const activeCategory = document.querySelector('.chip.active')?.textContent || 'All';
+        if (activeCategory === 'Bookmarks') {
+          applyFilters('Bookmarks');
+        }
+      });
+
+      if (isAdmin) {
+        const renameBtn = card.querySelector('.sermon-rename');
+        renameBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const originalTitle = sermon.title;
+
+          // Create modal overlay
+          const overlay = document.createElement('div');
+          overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:1000';
+
+          // Create modal box
+          const modal = document.createElement('div');
+          modal.style.cssText = 'background:var(--dark3);border:1px solid rgba(201,168,76,0.25);border-radius:12px;padding:24px;width:90%;max-width:400px;box-shadow:0 20px 60px rgba(0,0,0,0.5)';
+
+          // Title
+          const title = document.createElement('div');
+          title.textContent = 'Rename Sermon';
+          title.style.cssText = 'font-size:18px;font-weight:700;color:var(--cream);margin-bottom:16px;font-family:var(--font-display)';
+
+          // Input
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.value = originalTitle;
+          input.style.cssText = 'width:100%;background:var(--dark4);border:1px solid rgba(201,168,76,0.2);border-radius:8px;padding:12px;font-size:14px;color:var(--cream);font-family:var(--font-body);outline:none;margin-bottom:20px;box-sizing:border-box;min-height:44px';
+          input.placeholder = 'Sermon title';
+
+          // Button container
+          const btnContainer = document.createElement('div');
+          btnContainer.style.cssText = 'display:flex;gap:10px;justify-content:flex-end';
+
+          // Cancel button
+          const cancelBtn = document.createElement('button');
+          cancelBtn.textContent = 'Cancel';
+          cancelBtn.style.cssText = 'background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:6px;padding:10px 18px;cursor:pointer;font-size:13px;color:var(--cream3);font-weight:600;font-family:var(--font-body);transition:all 0.15s;min-height:44px';
+
+          // Save button
+          const saveBtn = document.createElement('button');
+          saveBtn.textContent = 'Save';
+          saveBtn.style.cssText = 'background:var(--gold);border:none;border-radius:6px;padding:10px 18px;cursor:pointer;font-size:13px;color:var(--dark);font-weight:600;font-family:var(--font-body);transition:all 0.15s;min-height:44px';
+
+          const doSave = async () => {
+            const newTitle = input.value.trim();
+            if (!newTitle) {
+              showToast('Title cannot be empty');
+              return;
+            }
+            try {
+              const res = await fetch(SERVER_URL + '/api/sermons/' + btoa(sermon.key), {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  title: newTitle,
+                  adminSecret: localStorage.getItem('kgcAdminToken') || 'churchradio2026'
+                })
+              });
+              if (!res.ok) throw new Error('Rename failed');
+              sermon.title = newTitle;
+              const titleEl = card.querySelector('.sc-title');
+              titleEl.textContent = newTitle;
+              showToast('Sermon renamed');
+              overlay.remove();
+            } catch (err) {
+              console.error('Rename error:', err);
+              showToast('Failed to rename sermon');
+            }
+          };
+
+          const doCancel = () => {
+            overlay.remove();
+          };
+
+          cancelBtn.addEventListener('click', doCancel);
+          saveBtn.addEventListener('click', doSave);
+          input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') doSave();
+            if (e.key === 'Escape') doCancel();
+          });
+
+          cancelBtn.addEventListener('mouseover', () => {
+            cancelBtn.style.background = 'rgba(255,255,255,0.15)';
+          });
+          cancelBtn.addEventListener('mouseout', () => {
+            cancelBtn.style.background = 'rgba(255,255,255,0.1)';
+          });
+
+          saveBtn.addEventListener('mouseover', () => {
+            saveBtn.style.background = 'var(--gold-light)';
+          });
+          saveBtn.addEventListener('mouseout', () => {
+            saveBtn.style.background = 'var(--gold)';
+          });
+
+          // Assemble modal
+          btnContainer.appendChild(cancelBtn);
+          btnContainer.appendChild(saveBtn);
+          modal.appendChild(title);
+          modal.appendChild(input);
+          modal.appendChild(btnContainer);
+          overlay.appendChild(modal);
+          document.body.appendChild(overlay);
+
+          // Close on overlay click
+          overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) doCancel();
+          });
+
+          input.focus();
+          input.select();
+        });
+      }
 
       list.appendChild(card);
     });
@@ -1071,27 +1420,78 @@ async function loadArchive() {
   }
 }
 
-async function handlePlay() {
+function updatePlayingSermonIndicators(currentSermonKey) {
+  document.querySelectorAll('[data-sermon-key]').forEach(card => {
+    const isPlaying = card.getAttribute('data-sermon-key') === currentSermonKey;
+    const bars = card.querySelector('.sc-playing');
+    if (bars) {
+      if (isPlaying) {
+        bars.style.display = 'flex';
+      } else {
+        bars.style.display = 'none';
+      }
+    }
+  });
+}
+
+function handlePlay() {
   const btn = document.getElementById('playBtn');
   const icon = document.getElementById('playIcon');
+  const ap = document.getElementById('audioPlayer');
 
   btn.disabled = true;
   try {
     if (!isListening) {
-      await startListening('#audioPlayer');
-      isListening = true;
-      icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
+      const playPromise = ap.play();
+      if (playPromise !== undefined) {
+        playPromise
+          .then(() => {
+            isListening = true;
+            updateChatLabel();
+            icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
+          })
+          .catch(err => {
+            console.error('Play error:', err);
+            isListening = false;
+            icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
+          })
+          .finally(() => {
+            btn.disabled = false;
+          });
+      } else {
+        isListening = true;
+        updateChatLabel();
+        icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
+        btn.disabled = false;
+      }
     } else {
-      await stopListening();
-      isListening = false;
-      icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
+      const pausePromise = ap.pause();
+      if (pausePromise !== undefined) {
+        pausePromise.finally(() => {
+          isListening = false;
+          updateChatLabel();
+          icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
+          btn.disabled = false;
+        });
+      } else {
+        isListening = false;
+        updateChatLabel();
+        icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
+        btn.disabled = false;
+      }
     }
   } catch (err) {
     console.error('Listen error:', err.message);
     isListening = false;
     icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
-  } finally {
     btn.disabled = false;
+  }
+}
+
+function skipTime(seconds) {
+  const ap = document.getElementById('audioPlayer');
+  if (ap.src) {
+    ap.currentTime += seconds;
   }
 }
 
@@ -1102,7 +1502,7 @@ async function handleMicRequest() {
       await requestToSpeak();
       speakState = 'requested';
       btn.classList.add('requested');
-      btn.title = 'Request sent — tap to cancel';
+      btn.title = 'Request sent ” tap to cancel';
       showToast('🎤 Request sent to pastor...');
     } catch(err) {
       showToast('Could not send request');
@@ -1131,6 +1531,112 @@ async function handleMicRequest() {
   }
 }
 
+// Scheduled auto-live state
+let scheduleTimer = null;
+let scheduleInterval = null;
+let scheduleEndTime = null;
+
+function scheduleAutoLive(minutes) {
+  if (scheduleTimer || scheduleInterval) { cancelScheduledLive(); return; }
+  scheduleEndTime = Date.now() + minutes * 60 * 1000;
+  sendLiveNotification(minutes);
+  document.getElementById('schedCountdownDisplay').style.display = 'block';
+  document.getElementById('schedBtn5').disabled = true;
+  document.getElementById('schedBtn10').disabled = true;
+  function tick() {
+    const remaining = Math.max(0, scheduleEndTime - Date.now());
+    const m = Math.floor(remaining / 60000);
+    const s = Math.floor((remaining % 60000) / 1000);
+    const el = document.getElementById('schedCountdownNum');
+    if (el) el.textContent = m + ':' + String(s).padStart(2, '0');
+    if (remaining <= 0) {
+      clearInterval(scheduleInterval); scheduleInterval = null; scheduleTimer = null;
+      document.getElementById('schedCountdownDisplay').style.display = 'none';
+      document.getElementById('schedBtn5').disabled = false;
+      document.getElementById('schedBtn10').disabled = false;
+      handleGoLive();
+    }
+  }
+  tick();
+  scheduleInterval = setInterval(tick, 1000);
+  scheduleTimer = setTimeout(() => {}, minutes * 60 * 1000);
+}
+
+function cancelScheduledLive() {
+  if (scheduleInterval) clearInterval(scheduleInterval);
+  if (scheduleTimer) clearTimeout(scheduleTimer);
+  scheduleTimer = null; scheduleInterval = null; scheduleEndTime = null;
+  const d = document.getElementById('schedCountdownDisplay');
+  if (d) d.style.display = 'none';
+  const b5 = document.getElementById('schedBtn5'); if (b5) b5.disabled = false;
+  const b10 = document.getElementById('schedBtn10'); if (b10) b10.disabled = false;
+}
+
+let cancelLiveTimeout = null;
+let cancelLiveInterval = null;
+
+function showCancelLiveBanner() {
+  const existing = document.getElementById('cancelLiveBanner');
+  if (existing) existing.remove();
+  const banner = document.createElement('div');
+  banner.id = 'cancelLiveBanner';
+  banner.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#1a1208;border:2px solid var(--red-live);border-radius:12px;padding:12px 20px;z-index:9999;display:flex;align-items:center;gap:12px;font-size:13px;color:#fff;box-shadow:0 4px 24px rgba(224,48,48,0.4);min-width:280px;justify-content:space-between';
+  banner.innerHTML = '<span id="cancelLiveCountdown" style="color:var(--cream3)">Mistake? Cancel in <b style="color:var(--gold);font-size:16px">10</b>s</span><button onclick="cancelLiveNow()" style="padding:6px 14px;border-radius:6px;background:var(--red-live);border:none;color:#fff;font-size:12px;cursor:pointer;font-family:var(--font-body);font-weight:600">Cancel Live</button>';
+  document.body.appendChild(banner);
+  let t = 10;
+  cancelLiveInterval = setInterval(() => {
+    t--;
+    const el = document.getElementById('cancelLiveCountdown');
+    if (el) el.innerHTML = 'Mistake? Cancel in <b style="color:var(--gold);font-size:16px">' + t + '</b>s';
+    if (t <= 0) hideCancelLiveBanner();
+  }, 1000);
+  cancelLiveTimeout = setTimeout(hideCancelLiveBanner, 10000);
+}
+
+function hideCancelLiveBanner() {
+  if (cancelLiveInterval) { clearInterval(cancelLiveInterval); cancelLiveInterval = null; }
+  if (cancelLiveTimeout) { clearTimeout(cancelLiveTimeout); cancelLiveTimeout = null; }
+  const b = document.getElementById('cancelLiveBanner');
+  if (b) b.remove();
+}
+
+async function cancelLiveNow() {
+  hideCancelLiveBanner();
+  try {
+    await fetch(SERVER_URL + '/api/push/cancel-live', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminSecret: localStorage.getItem('kgcAdminToken') || 'churchradio2026' })
+    });
+  } catch {}
+  if (isBroadcasting) { await stopBroadcast(); isBroadcasting = false; resetBroadcastUI(); }
+}
+
+function resetBroadcastUI() {
+  const btn = document.getElementById('goLiveBtn');
+  const dot = document.getElementById('adminDot');
+  const lbl = document.getElementById('adminStatusLabel');
+  const viz = document.getElementById('adminViz');
+  const onAirCard = document.getElementById('onAirCard');
+  const micBtn = document.getElementById('micRequestBtn');
+  updateChatLabel();
+  const input = document.getElementById('broadcastTitleInput');
+  if (input) { input.style.display = ''; input.value = ''; }
+  if (window.__kgcWakeLock) { try { window.__kgcWakeLock.release(); } catch {} window.__kgcWakeLock = null; }
+  document.getElementById('liveBadge').style.display = 'none';
+  const tabLiveEl = document.getElementById('tab-live');
+  if (tabLiveEl) { tabLiveEl.style.background = ''; tabLiveEl.style.color = ''; }
+  if (micBtn) micBtn.style.display = '';
+  broadcastStartTime = null;
+  if (onAirCard) onAirCard.style.display = 'none';
+  if (broadcastDurationInterval) { clearInterval(broadcastDurationInterval); broadcastDurationInterval = null; }
+  if (btn) { btn.textContent = 'GO LIVE'; btn.classList.remove('live'); btn.style.background = ''; btn.style.color = ''; btn.disabled = false; }
+  if (dot) dot.classList.remove('live');
+  if (lbl) { lbl.textContent = 'Ready to broadcast'; lbl.classList.remove('live'); }
+  if (viz) viz.innerHTML = '<span style="background:rgba(201,168,76,0.3);border-radius:2px;width:4px;height:6px"></span>'.repeat(5);
+  const npLabel = document.getElementById('npLabel');
+  if (npLabel) npLabel.textContent = 'Now Playing';
+}
+
 async function handleGoLive() {
   if (!isAdmin) return;
 
@@ -1152,12 +1658,17 @@ async function handleGoLive() {
       const titleEl = document.getElementById('npTitle');
       const metaEl = document.getElementById('npBroadcaster');
       const labelEl = document.getElementById('npLabel');
-      if (titleEl) titleEl.textContent = 'Broadcasting';
+      if (titleEl) titleEl.textContent = title || broadcastTitle || 'Broadcasting';
       if (metaEl) metaEl.textContent = broadcasterName;
       if (labelEl) labelEl.textContent = 'Broadcasting';
 
       await startBroadcast(broadcastTitle, broadcasterName);
       isBroadcasting = true;
+      const sb5 = document.getElementById('schedBtn5'); if (sb5) sb5.disabled = true;
+      const sb10 = document.getElementById('schedBtn10'); if (sb10) sb10.disabled = true;
+      sendLiveNotification(0).catch(() => {});
+      showCancelLiveBanner();
+      updateChatLabel();
       const el = document.getElementById('broadcastTitleInput');
       if (el) el.style.display = 'none';
       let wakeLock = null;
@@ -1197,6 +1708,15 @@ async function handleGoLive() {
       btn.classList.add('live');
       btn.style.background = 'var(--red-live)';
       btn.style.color = '#fff';
+      let micOnEl = document.getElementById('micOnIndicator');
+      if (!micOnEl) {
+        micOnEl = document.createElement('div');
+        micOnEl.id = 'micOnIndicator';
+        micOnEl.style.cssText = 'margin-top:10px;padding:8px 14px;border-radius:8px;background:rgba(0,180,80,0.15);border:1px solid rgba(0,180,80,0.4);color:#4caf50;font-size:12px;text-align:center;font-weight:600;letter-spacing:0.5px';
+        micOnEl.textContent = '🎤 Microphone is ON — people can hear you';
+        btn.parentNode.insertBefore(micOnEl, btn.nextSibling);
+      }
+      micOnEl.style.display = 'block';
       dot.classList.add('live');
       lbl.textContent = 'Pastor Stephen Kimbowa';
       lbl.classList.add('live');
@@ -1205,6 +1725,10 @@ async function handleGoLive() {
     } else {
       await stopBroadcast();
       isBroadcasting = false;
+      const rsb5 = document.getElementById('schedBtn5'); if (rsb5) rsb5.disabled = false;
+      const rsb10 = document.getElementById('schedBtn10'); if (rsb10) rsb10.disabled = false;
+      const micOffEl = document.getElementById('micOnIndicator'); if (micOffEl) micOffEl.style.display = 'none';
+      updateChatLabel();
       const input = document.getElementById('broadcastTitleInput');
       if (input) input.style.display = '';
       if (input) input.value = '';
@@ -1269,6 +1793,7 @@ function renderMessage(msg) {
   const msgEl = document.createElement('div');
   msgEl.className = 'msg';
   msgEl.setAttribute('data-msg-id', msg.id);
+  msgEl.setAttribute('data-timestamp', new Date(msg.timestamp).getTime());
 
   const initials = msg.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'ME';
   const colors = ['#2A4A6B,#7AB3E0', '#3B2A4A,#A57AB3', '#2A4A3A,#7AB39A', '#4A3A2A,#C4A97A'];
@@ -1292,6 +1817,7 @@ function renderAdminMessage(msg) {
   const msgEl = document.createElement('div');
   msgEl.className = 'am';
   msgEl.setAttribute('data-msg-id', msg.id);
+  msgEl.setAttribute('data-timestamp', new Date(msg.timestamp).getTime());
 
   msgEl.innerHTML = `
     <div class="am-name">${escapeHtml(msg.name)}</div>
@@ -1319,8 +1845,14 @@ function updateListenerCount(count, listeners) {
   const displayCount = Math.max(0, (connectedListeners.length + (hasBroadcaster ? 1 : 0)) - (hasBroadcaster ? 1 : 0));
 
   document.getElementById('liveCount').textContent = displayCount;
+
+  const isActive = isListening || isBroadcasting;
+  const statusText = isActive ? 'listening now' : 'online now';
   const countSpan = document.querySelector('.listener-count span');
-  if (countSpan) countSpan.textContent = displayCount;
+  if (countSpan) {
+    countSpan.textContent = displayCount;
+    countSpan.parentElement.innerHTML = `<span>${displayCount}</span> ${statusText}`;
+  }
 
   const avatarContainer = document.querySelector('.listener-avatars');
   if (!avatarContainer) return;
@@ -1333,7 +1865,7 @@ function updateListenerCount(count, listeners) {
     avatarPeople.unshift({ name: broadcasterName || 'Pastor Stephen Kimbowa' });
   }
 
-  // My own name — highlight first
+  // My own name ” highlight first
   const myName = userName;
   const sorted = [...avatarPeople].sort((a, b) =>
     a.name === myName ? -1 : b.name === myName ? 1 : 0
@@ -1349,9 +1881,63 @@ function updateListenerCount(count, listeners) {
   }).join('') + (extra > 0 ? `<div class="av more">+${extra}</div>` : '');
 }
 
+function updateChatLabelColor() {
+  const isActive = isListening || isBroadcasting;
+  const labelColor = isActive ? 'var(--red-live)' : 'var(--gold-dim)';
+  const chatLabel = document.querySelector('.chat-label');
+  const chatCount = document.querySelector('.chat-count');
+  if (chatLabel) chatLabel.style.color = labelColor;
+  if (chatCount) chatCount.style.color = labelColor;
+}
+
+function updateListenerStatusText() {
+  const isActive = isListening || isBroadcasting;
+  const statusText = isActive ? 'listening now' : 'online now';
+  const countSpan = document.querySelector('.listener-count');
+  if (countSpan) {
+    const span = countSpan.querySelector('span');
+    countSpan.innerHTML = `<span>${span?.textContent || activeListenerCount}</span> ${statusText}`;
+  }
+}
+
+function updateChatLabel() {
+  updateChatLabelColor();
+  updateListenerStatusText();
+}
+
 function escapeHtml(text) {
   const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
   return text.replace(/[&<>"']/g, m => map[m]);
+}
+
+function cleanupOldMessages() {
+  const now = Date.now();
+  const twentyFourHours = 24 * 60 * 60 * 1000;
+
+  // Cleanup live chat messages
+  const msgFeed = document.getElementById('msgFeed');
+  if (msgFeed) {
+    msgFeed.querySelectorAll('[data-timestamp]').forEach(msgEl => {
+      const timestamp = parseInt(msgEl.getAttribute('data-timestamp'), 10);
+      if (now - timestamp > twentyFourHours) {
+        msgEl.remove();
+      }
+    });
+    const msgCount = msgFeed.querySelectorAll('.msg').length;
+    document.getElementById('msgCount').textContent = msgCount;
+    document.getElementById('msgCountStat').textContent = msgCount;
+  }
+
+  // Cleanup admin messages
+  const adminFeed = document.querySelector('.admin-msgs');
+  if (adminFeed) {
+    adminFeed.querySelectorAll('[data-timestamp]').forEach(msgEl => {
+      const timestamp = parseInt(msgEl.getAttribute('data-timestamp'), 10);
+      if (now - timestamp > twentyFourHours) {
+        msgEl.remove();
+      }
+    });
+  }
 }
 
 function showToast(message, duration = 3000) {
@@ -1454,7 +2040,7 @@ function startWaveform() {
     ctx.strokeStyle = grad;
     ctx.lineWidth = 1.5;
 
-    const hasLiveAudio = isListening && !!audioEl?.srcObject;
+    const hasLiveAudio = (isListening || isBroadcasting) && !!audioEl?.srcObject;
     if (ensureAnalyser() && hasLiveAudio) {
       if (audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume().catch(() => {});
@@ -1489,17 +2075,111 @@ function startWaveform() {
   draw();
 }
 
+// Push Notification Subscription
+let pushSubscription = null;
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  return Uint8Array.from([...rawData].map(c => c.charCodeAt(0)));
+}
+
+async function subscribeToPush() {
+  try {
+    console.log('[push] Starting subscription...');
+    if (!('serviceWorker' in navigator)) { console.warn('[push] No service worker support'); return; }
+    if (!('PushManager' in window)) { console.warn('[push] No PushManager support'); return; }
+    const reg = await navigator.serviceWorker.ready;
+    console.log('[push] SW ready, scope:', reg.scope);
+    const existing = await reg.pushManager.getSubscription();
+    if (existing) {
+      console.log('[push] Re-sending existing subscription to server');
+      await fetch(SERVER_URL + '/api/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(existing)
+      });
+      pushSubscription = existing;
+      console.log('[push] Existing subscription re-registered');
+      return;
+    }
+    console.log('[push] Fetching VAPID key...');
+    const res = await fetch(SERVER_URL + '/api/vapid-public-key');
+    const { publicKey } = await res.json();
+    console.log('[push] Got VAPID key, subscribing...');
+    const subscription = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey)
+    });
+    console.log('[push] Subscribed, sending to server...');
+    const saveRes = await fetch(SERVER_URL + '/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(subscription)
+    });
+    const saveData = await saveRes.json();
+    console.log('[push] Server response:', saveData);
+    pushSubscription = subscription;
+    console.log('[push] Subscribed to push notifications');
+  } catch (err) {
+    console.warn('[push] Subscription failed:', err.message, err);
+  }
+}
+
+async function requestNotificationPermission() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') { await subscribeToPush(); return; }
+  if (Notification.permission === 'denied') return;
+  const permission = await Notification.requestPermission();
+  if (permission === 'granted') await subscribeToPush();
+}
+
+async function sendLiveNotification(countdown) {
+  const title = document.getElementById('broadcastTitleInput')?.value?.trim() || 'KIM Churches Radio';
+  let body = countdown === 0 ? 'We are LIVE now! Tap to join.' : 'Going live in ' + countdown + ' minutes! Get ready.';
+  try {
+    const res = await fetch(SERVER_URL + '/api/push/notify-live', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        adminSecret: localStorage.getItem('kgcAdminToken') || 'churchradio2026',
+        title: countdown === 0 ? 'KIM Churches Radio — LIVE NOW' : 'KIM Churches Radio — Coming Up',
+        message: body,
+        countdown,
+        url: window.location.origin
+      })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      const btn = event && event.target;
+      if (btn) { const orig = btn.textContent; btn.textContent = 'Sent!'; setTimeout(() => btn.textContent = orig, 2000); }
+    }
+  } catch (err) {
+    console.error('[push] Notify failed:', err.message);
+  }
+}
+window.sendLiveNotification = sendLiveNotification;
+window.subscribeToPush = subscribeToPush;
+window.requestNotificationPermission = requestNotificationPermission;
+window.scheduleAutoLive = scheduleAutoLive;
+window.cancelScheduledLive = cancelScheduledLive;
+window.cancelLiveNow = cancelLiveNow;
+
 // Expose functions to global scope so onclick handlers can access them
 window.joinApp = joinApp;
+window.switchTab = switchTab;
 window.showAdminLogin = showAdminLogin;
 window.hideAdminLogin = hideAdminLogin;
 window.tryAdminLogin = tryAdminLogin;
-window.switchTab = switchTab;
 window.handlePlay = handlePlay;
+window.sendMsg = sendMsg;
 window.handleMicRequest = handleMicRequest;
 window.handleGoLive = handleGoLive;
-window.sendMsg = sendMsg;
 window.toggleMuteSpeaker = toggleMuteSpeaker;
+window.skipTime = skipTime;
+window.closeInstallBanner = () => { const b = document.getElementById('installBanner'); if(b) b.style.display = 'none'; }
+window.installApp = async () => { const b = document.getElementById('installBanner'); if(b) b.style.display = 'none'; if(!window.deferredPrompt) return; window.deferredPrompt.prompt(); window.deferredPrompt = null; }
 
 document.addEventListener('keydown', function(e) {
   if (e.key === 'Enter' && document.getElementById('namePrompt').style.display !== 'none') {
@@ -1549,9 +2229,108 @@ window.installApp = () => {
   });
 };
 
-window.closeInstallBanner = () => {
+function closeInstallBanner() {
   installBanner.style.display = 'none';
 };
+
+function showCategoryModal() {
+  if (!isAdmin) return;
+
+  const modal = document.getElementById('categoryModal');
+  const chipsContainer = document.getElementById('categoryChips');
+  const newCategoryInput = document.getElementById('newCategoryInput');
+  const addCategoryBtn = document.getElementById('addCategoryBtn');
+  const saveBtn = document.getElementById('categorySaveBtn');
+  const skipBtn = document.getElementById('categorySkipBtn');
+
+  let selectedCategory = null;
+
+  // Load categories from localStorage
+  const categories = JSON.parse(localStorage.getItem('kgcCategories') || '[]');
+  const baseCategories = categories.filter(cat => cat !== 'All' && cat !== 'This Week' && cat !== 'Bookmarks');
+
+  // Render category chips
+  chipsContainer.innerHTML = '';
+  baseCategories.forEach(cat => {
+    const chip = document.createElement('div');
+    chip.className = 'cat-chip';
+    chip.textContent = cat;
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('#categoryChips .cat-chip').forEach(c => c.classList.remove('selected'));
+      chip.classList.add('selected');
+      selectedCategory = cat;
+      saveBtn.disabled = false;
+    });
+    chipsContainer.appendChild(chip);
+  });
+
+  // Add new category handler
+  const addNewCategory = () => {
+    const newCat = newCategoryInput.value.trim();
+    if (!newCat || baseCategories.includes(newCat)) return;
+
+    baseCategories.push(newCat);
+    categories.push(newCat);
+    localStorage.setItem('kgcCategories', JSON.stringify(categories));
+    newCategoryInput.value = '';
+
+    // Re-render chips with new category selected
+    const chip = document.createElement('div');
+    chip.className = 'cat-chip selected';
+    chip.textContent = newCat;
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('#categoryChips .cat-chip').forEach(c => c.classList.remove('selected'));
+      chip.classList.add('selected');
+      selectedCategory = newCat;
+      saveBtn.disabled = false;
+    });
+    chipsContainer.appendChild(chip);
+    selectedCategory = newCat;
+    saveBtn.disabled = false;
+  };
+
+  addCategoryBtn.addEventListener('click', addNewCategory);
+  newCategoryInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') addNewCategory();
+  });
+
+  // Save handler
+  saveBtn.addEventListener('click', async () => {
+    if (!selectedCategory) return;
+
+    try {
+      const res = await fetch(SERVER_URL + '/api/sermons/latest-category', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Secret': localStorage.getItem('kgcAdminToken') || 'churchradio2026'
+        },
+        body: JSON.stringify({ category: selectedCategory })
+      });
+
+      if (!res.ok) throw new Error('Failed to save category');
+      showToast('✅ Recording categorized as: ' + selectedCategory);
+    } catch (err) {
+      console.error('Category save error:', err);
+      showToast('Failed to save category');
+    }
+
+    modal.classList.remove('active');
+    selectedCategory = null;
+    saveBtn.disabled = true;
+    newCategoryInput.value = '';
+  });
+
+  // Skip handler
+  skipBtn.addEventListener('click', () => {
+    modal.classList.remove('active');
+    selectedCategory = null;
+    saveBtn.disabled = true;
+    newCategoryInput.value = '';
+  });
+
+  modal.classList.add('active');
+}
 
 </script>
 

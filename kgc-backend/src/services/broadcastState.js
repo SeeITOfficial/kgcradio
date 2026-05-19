@@ -17,7 +17,7 @@ const state = {
   transports: new Map(),    // socketId → { send: transport, recv: transport }
   speakerRequests: new Map(),     // socketId → { name, requestedAt }
   activeSpeakers: new Map(),      // socketId → { name, mode: 'solo'|'everyone', producer: null }
-  bannedSockets: new Set(),       // Set of banned socketIds
+  bannedIps: new Set(),           // Set of banned IPs
 }
 
 // ─── Broadcast controls ───────────────────────────────────────────────────────
@@ -54,9 +54,10 @@ function endBroadcast() {
   state.consumers.clear()
 
   // Close all transports
-  state.transports.forEach(({ send, recv }) => {
-    try { send?.close() } catch {}
-    try { recv?.close() } catch {}
+  state.transports.forEach((transportMap) => {
+    Object.values(transportMap).forEach((t) => {
+      try { t?.close() } catch {}
+    })
   })
   state.transports.clear()
 
@@ -117,12 +118,18 @@ function addMessage({ socketId, name, text }) {
     id: uuidv4(),
     socketId,
     name,
-    text: text.slice(0, 300),   // cap at 300 chars
+    text: text
+      .replace(/<[^>]*>/g, '')
+      .replace(/[\u200B-\u200D\uFEFF\u202A-\u202E]/g, '')
+      .slice(0, 300),
     timestamp: Date.now(),
   }
+
   state.messages.push(msg)
+
   // Keep last 50 messages in memory
   if (state.messages.length > 50) state.messages.shift()
+
   return msg
 }
 
@@ -145,6 +152,7 @@ function removeSpeakerRequest(socketId) {
 
 function addActiveSpeaker(socketId, name, mode) {
   state.speakerRequests.delete(socketId)
+
   state.activeSpeakers.set(socketId, {
     name,
     mode,
@@ -154,31 +162,41 @@ function addActiveSpeaker(socketId, name, mode) {
 
 function removeActiveSpeaker(socketId) {
   const speaker = state.activeSpeakers.get(socketId)
+
   if (speaker?.producer) {
     try { speaker.producer.close() } catch {}
   }
+
   state.activeSpeakers.delete(socketId)
 }
 
 function setSpeakerProducer(socketId, producer) {
   const speaker = state.activeSpeakers.get(socketId)
+
   if (speaker) {
     speaker.producer = producer
   }
 }
 
-function banSocket(socketId) {
-  state.bannedSockets.add(socketId)
+function banSocket(socketId, ip) {
+  if (ip) {
+    state.bannedIps.add(ip)
+  }
+
   state.listeners.delete(socketId)
   removeActiveSpeaker(socketId)
   state.speakerRequests.delete(socketId)
+
   // Clean up their mediasoup resources
   const consumer = state.consumers.get(socketId)
+
   if (consumer) {
     try { consumer.close() } catch {}
     state.consumers.delete(socketId)
   }
+
   const transports = state.transports.get(socketId)
+
   if (transports) {
     try { transports.send?.close() } catch {}
     try { transports.recv?.close() } catch {}
@@ -186,8 +204,8 @@ function banSocket(socketId) {
   }
 }
 
-function isBanned(socketId) {
-  return state.bannedSockets.has(socketId)
+function isBanned(ip) {
+  return state.bannedIps.has(ip)
 }
 
 function getSpeakerRequests() {
@@ -211,6 +229,7 @@ function getStatus() {
   const listenerCount = state.broadcaster && state.listeners.has(state.broadcaster)
     ? state.listeners.size - 1
     : state.listeners.size
+
   return {
     isLive: state.isLive,
     sessionId: state.sessionId,

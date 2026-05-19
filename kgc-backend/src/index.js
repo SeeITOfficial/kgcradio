@@ -11,6 +11,7 @@ const { spawnSync } = require("child_process");
 const { startWorkers } = require("./services/mediasoupManager");
 const setupSocket = require("./services/socketHandler");
 const sermonRoutes = require("./routes/sermons");
+const { saveSubscription, removeSubscription, sendNotificationToAll } = require("./services/pushNotifications");
 
 const PORT = parseInt(process.env.PORT) || 4000;
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:3000";
@@ -56,6 +57,47 @@ async function main() {
 
   // 6. API routes — all prefixed with /api
   await fastify.register(sermonRoutes, { prefix: "/api" });
+
+  // Push notification routes
+  fastify.get("/api/vapid-public-key", async (req, reply) => {
+    reply.send({ publicKey: process.env.VAPID_PUBLIC_KEY });
+  });
+
+  fastify.post("/api/push/subscribe", async (req, reply) => {
+    const subscription = req.body;
+    if (!subscription?.endpoint) return reply.code(400).send({ error: "Invalid subscription" });
+    saveSubscription(subscription);
+    reply.code(201).send({ ok: true });
+  });
+
+  fastify.post("/api/push/unsubscribe", async (req, reply) => {
+    const { endpoint } = req.body;
+    if (endpoint) removeSubscription(endpoint);
+    reply.send({ ok: true });
+  });
+
+  fastify.post("/api/push/notify-live", async (req, reply) => {
+    const { adminSecret, title, message, countdown } = req.body;
+    if (adminSecret !== process.env.ADMIN_SECRET) return reply.code(403).send({ error: "Forbidden" });
+    const payload = {
+      title: title || "KIM Churches Radio",
+      body: message || "Admin is now live!",
+      url: process.env.FRONTEND_URL || "https://radio.gospelmentors.org",
+      countdown: countdown || 0,
+    };
+    sendNotificationToAll(payload).catch(console.error);
+    reply.send({ ok: true });
+  });
+
+  fastify.post("/api/push/cancel-live", async (req, reply) => {
+    const { adminSecret } = req.body;
+    if (adminSecret !== process.env.ADMIN_SECRET) return reply.code(403).send({ error: "Forbidden" });
+    const { stopRecording } = require("./services/recorder");
+    // Stop recording and discard — don't upload
+    try { await stopRecording(null, true); } catch {}
+    console.log("[admin] Live cancelled within grace period — recording discarded");
+    reply.send({ ok: true });
+  });
 
   // 7. Socket.IO attached to Fastify's server
   const io = new Server(fastify.server, {

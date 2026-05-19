@@ -94,6 +94,7 @@ module.exports = function setupSocket(io) {
           // Store producer in broadcast state
           broadcastState.state.producer = producer;
           broadcastState.state.broadcastTitle = title || "Live Broadcast";
+          broadcastState.state.broadcasterName = broadcasterName || "Pastor";
           broadcastState.startBroadcast(socket.id);
 
           // Start recording
@@ -214,8 +215,11 @@ module.exports = function setupSocket(io) {
 
     // ─── Chat message ─────────────────────────────────────────────────────────
     socket.on("sendMessage", ({ text }) => {
+      // Allow both listeners and the broadcaster (admin) to send messages
       const listener = broadcastState.state.listeners.get(socket.id);
-      if (!listener) return; // Must join before messaging
+      const isBroadcaster = socket.id === broadcastState.state.broadcaster;
+      if (!listener && !isBroadcaster) return;
+      const senderName = listener ? listener.name : (broadcastState.state.broadcasterName || 'Pastor');
 
       // Sanitise: trim whitespace, strip HTML tags
       const clean = (text || "")
@@ -226,7 +230,7 @@ module.exports = function setupSocket(io) {
 
       const msg = broadcastState.addMessage({
         socketId: socket.id,
-        name: listener.name,
+        name: senderName,
         text: clean,
       });
 
@@ -557,6 +561,32 @@ module.exports = function setupSocket(io) {
       },
     );
 
+
+    socket.on(
+      "resumeConsumer",
+      async ({ consumerId }, callback) => {
+        try {
+          let foundConsumer = null;
+
+          broadcastState.state.consumers.forEach((consumer) => {
+            if (consumer.id === consumerId) {
+              foundConsumer = consumer;
+            }
+          });
+
+          if (!foundConsumer) {
+            return callback({ error: "Consumer not found" });
+          }
+
+          await foundConsumer.resume();
+
+          callback({ success: true });
+        } catch (err) {
+          callback({ error: err.message });
+        }
+      },
+    );
+
     // ─── Consume a guest speaker's producer ───────────────────────────────────
     // Different from 'consume' which always uses the main broadcaster's producer
     // This lets listeners consume a specific producerId (guest speaker)
@@ -594,14 +624,19 @@ module.exports = function setupSocket(io) {
             paused: false,
           });
 
-          newTransport.on("routerclose", () => newTransport.close());
+          // Store guest consumer for cleanup
+          broadcastState.state.consumers.set(`guest_${consumer.id}`, consumer);
+          newTransport.on("routerclose", () => {
+            broadcastState.state.consumers.delete(`guest_${consumer.id}`);
+            newTransport.close();
+          });
 
           callback({
             id: consumer.id,
             producerId: consumer.producerId,
             kind: consumer.kind,
             rtpParameters: consumer.rtpParameters,
-            // Send back transport params so client can connect it
+            consumerId: consumer.id,
             transportParams: params,
           });
         } catch (err) {

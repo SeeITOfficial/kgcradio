@@ -1,12 +1,11 @@
-import { io } from "socket.io-client";
+﻿import { io } from "socket.io-client";
 import { Device } from "mediasoup-client";
 
 const SERVER_URL =
   window.__KGC_SERVER_URL ||
   import.meta.env.VITE_SERVER_URL ||
-  "https://159.69.208.189";
-const ADMIN_SECRET = import.meta.env.VITE_ADMIN_SECRET || "churchradio2026"
-
+  "https://radio.gospelmentors.org";
+const ADMIN_SECRET = import.meta.env.VITE_ADMIN_SECRET || "churchradio2026";
 let socket = null;
 let broadcastState = null;
 let listeningState = null;
@@ -119,10 +118,13 @@ function showAutoplayBlocked(_audioElement) {
   }
 }
 
+let _currentBroadcastTitle = "Live Broadcast";
+
 export async function startBroadcast(
   title = "Live Broadcast",
   broadcasterName = "",
 ) {
+  _currentBroadcastTitle = title || "Live Broadcast";
   try {
     console.log("[broadcast] Requesting microphone access...");
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -245,8 +247,8 @@ export async function stopBroadcast() {
 
     console.log("[broadcast] Emitting endBroadcast to server...");
     await emitWithAck("endBroadcast", {
+      sermonTitle: _currentBroadcastTitle,
       adminSecret: ADMIN_SECRET,
-      sermonTitle: "Live Broadcast",
     });
 
     broadcastState = null;
@@ -549,7 +551,7 @@ export async function stopSpeaking() {
 }
 
 // Track active guest speaker consumers so we can clean them up
-const guestConsumers = new Map(); // producerId → { transport, consumer, audioElement }
+const guestConsumers = new Map(); // producerId â†’ { transport, consumer, audioElement }
 
 // Called when a guest speaker is approved and starts producing
 // Creates a new recv transport + consumer for their producerId
@@ -557,34 +559,53 @@ export async function consumeGuestSpeaker(producerId, speakerName) {
   try {
     console.log("[guest] Consuming guest speaker:", speakerName, producerId);
 
-    const { rtpCapabilities: routerCaps } = await emitWithAck(
-      "getRouterRtpCapabilities",
-    );
-    const device = new Device();
-    await device.load({ routerRtpCapabilities: routerCaps });
+    // Step 1: get/create a mediasoup device
+    let device;
+    if (listeningState?.device) {
+      device = listeningState.device;
+    } else {
+      const { rtpCapabilities: routerCaps } = await emitWithAck("getRouterRtpCapabilities");
+      device = new Device();
+      await device.load({ routerRtpCapabilities: routerCaps });
+    }
 
-    // Need a fresh recv transport — existing one is already consuming main broadcast
-    const { params: recvParams } = await emitWithAck("createWebRtcTransport", {
-      direction: "recv",
-    });
-    const {
-      id: recvId,
-      iceParameters: recvIce,
-      iceCandidates: recvCandidates,
-      dtlsParameters: recvDtls,
-    } = recvParams;
-
-    const transport = device.createRecvTransport({
-      id: recvId,
-      iceParameters: recvIce,
-      iceCandidates: recvCandidates,
-      dtlsParameters: recvDtls,
+    // Step 2: ask server to create a recv transport AND consumer in one shot
+    const guestResponse = await emitWithAck("consumeGuest", {
+      producerId,
+      rtpCapabilities: device.rtpCapabilities,
     });
 
-    transport.on("connect", async ({ dtlsParameters }, callback, errback) => {
+    if (guestResponse.error) {
+      throw new Error("consumeGuest server error: " + guestResponse.error);
+    }
+    if (!guestResponse.transportParams) {
+      throw new Error("consumeGuest failed: no transport — got: " + JSON.stringify(guestResponse));
+    }
+    if (!guestResponse.consumerId && !guestResponse.id) {
+      throw new Error("consumeGuest failed: no consumer — got: " + JSON.stringify(guestResponse));
+    }
+
+    const { transportParams } = guestResponse;
+    const consumerParams = {
+      id: guestResponse.id || guestResponse.consumerId,
+      producerId: guestResponse.producerId,
+      kind: guestResponse.kind,
+      rtpParameters: guestResponse.rtpParameters,
+    };
+
+    // Step 3: create local recv transport
+    const guestTransport = device.createRecvTransport({
+      id: transportParams.id,
+      iceParameters: transportParams.iceParameters,
+      iceCandidates: transportParams.iceCandidates,
+      dtlsParameters: transportParams.dtlsParameters,
+    });
+
+    // Step 4: wire connect handler (fires when transport.consume() is called below)
+    guestTransport.on("connect", async ({ dtlsParameters }, callback, errback) => {
       try {
-        await emitWithAck("connectTransport", {
-          direction: "recv",
+        await emitWithAck("connectTransportById", {
+          transportId: transportParams.id,
           dtlsParameters,
         });
         callback();
@@ -593,52 +614,17 @@ export async function consumeGuestSpeaker(producerId, speakerName) {
       }
     });
 
-    // Use consumeGuest event — server creates a new transport + consumer
-    const guestResponse = await emitWithAck("consumeGuest", {
-      producerId,
-      rtpCapabilities: device.rtpCapabilities,
-    });
-    if (!guestResponse.id)
-      throw new Error(
-        "No guest consumer created: " + (guestResponse.error || ""),
-      );
-
-    // Server returns both consumer params AND transport params for the new transport
-    const { transportParams } = guestResponse;
-
-    // We need to connect the new transport the server created
-    // Create a client-side recv transport using the server's transport params
-    const guestTransport = device.createRecvTransport({
-      id: transportParams.id,
-      iceParameters: transportParams.iceParameters,
-      iceCandidates: transportParams.iceCandidates,
-      dtlsParameters: transportParams.dtlsParameters,
-    });
-
-    guestTransport.on(
-      "connect",
-      async ({ dtlsParameters }, callback, errback) => {
-        try {
-          // Tell server to connect this specific transport by ID
-          await emitWithAck("connectTransportById", {
-            transportId: transportParams.id,
-            dtlsParameters,
-          });
-          callback();
-        } catch (err) {
-          errback(err);
-        }
-      },
-    );
-
+    // Step 5: consume — this triggers the connect handler above
     const consumer = await guestTransport.consume({
-      id: guestResponse.id,
-      producerId: guestResponse.producerId,
-      kind: guestResponse.kind,
-      rtpParameters: guestResponse.rtpParameters,
+      id: consumerParams.id,
+      producerId: consumerParams.producerId,
+      kind: consumerParams.kind,
+      rtpParameters: consumerParams.rtpParameters,
     });
 
-    // Create a dedicated audio element for this guest
+
+
+    // Step 6: wire up audio element
     let audioEl = document.getElementById(`guestAudio_${producerId}`);
     if (!audioEl) {
       audioEl = document.createElement("audio");
@@ -647,32 +633,24 @@ export async function consumeGuestSpeaker(producerId, speakerName) {
       audioEl.style.display = "none";
       document.body.appendChild(audioEl);
     }
-
     const stream = new MediaStream();
     stream.addTrack(consumer.track);
     audioEl.srcObject = stream;
-
     try {
       await audioEl.play();
-      console.log("[guest] Guest audio playing:", speakerName);
+      console.log("[guest] Guest speaker audio playing:", speakerName);
     } catch (err) {
-      if (err.name === "NotAllowedError") {
-        showAutoplayBlocked(audioEl);
-      }
+      if (err.name === "NotAllowedError") showAutoplayBlocked(audioEl);
     }
 
-    guestConsumers.set(producerId, {
-      transport: guestTransport,
-      consumer,
-      audioElement: audioEl,
-    });
+    guestConsumers.set(producerId, { transport: guestTransport, consumer, audioElement: audioEl });
+    console.log("[guest] Guest consumer ready:", speakerName, producerId);
     return { transport: guestTransport, consumer };
   } catch (err) {
     console.error("[guest] Error consuming guest speaker:", err.message);
     throw err;
   }
 }
-
 export function stopGuestConsumer(producerId) {
   const gc = guestConsumers.get(producerId);
   if (!gc) return;
@@ -802,3 +780,12 @@ export function setupBroadcastListeners(callbacks = {}) {
 }
 
 console.log("[main] KIM Churches Radio client initialized");
+
+
+
+
+
+
+
+
+window.getSocket = getSocket;
