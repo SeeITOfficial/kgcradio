@@ -47,7 +47,7 @@
   .tab{flex:1;padding:12px 18px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-align:center;cursor:pointer;color:var(--cream3);text-transform:uppercase;border-bottom:3px solid transparent;transition:all 0.3s;position:relative;white-space:nowrap;height:62px;display:flex;align-items:center;justify-content:center}
   .tab.active{color:var(--gold);border-bottom-color:var(--gold)}
   
-  .view{display:none;flex-direction:column;flex:1;overflow-y:auto;overflow-x:hidden;min-height:0;width:100%}
+  .view{display:none;flex-direction:column;flex:1 1 0;overflow-y:auto;overflow-x:hidden;min-height:0;width:100%;padding-bottom:8px}
   .view.active{display:flex}
   
   /* LIVE VIEW */
@@ -315,6 +315,7 @@
   #categoryModal .cat-save-btn{background:var(--gold);border:none;border-radius:8px;padding:10px 20px;color:var(--dark);cursor:pointer;font-size:13px;font-weight:600;font-family:var(--font-body);transition:all 0.2s;min-height:44px}
   #categoryModal .cat-save-btn:hover{background:var(--gold-light)}
   #categoryModal .cat-save-btn:disabled{background:var(--cream3);cursor:not-allowed}
+  #mainContent{flex:1 1 0 !important;min-height:0}
 </style>
 </head>
 
@@ -350,7 +351,7 @@
     </div>
 
     <!-- LIVE VIEW -->
-    <div class="view active" id="view-live" style="flex:1;overflow-y:auto">
+    <div class="view active" id="view-live" style="flex:1 1 0;overflow-y:auto">
       <div class="live-header">
         <div class="live-badge" id="liveBadge" style="display:none"><span class="dot"></span>On Air</div>
         <div class="church-name">Kingdom Intergenerational<br>Mentors Churches</div>
@@ -406,7 +407,7 @@
     </div>
 
     <!-- ARCHIVE VIEW -->
-    <div class="view" id="view-archive" style="flex:1;overflow-y:auto">
+    <div class="view" id="view-archive" style="flex:1 1 0;overflow-y:auto">
       <div class="archive-header">
         <div class="arch-title">Sermon Archive</div>
         <div class="arch-sub">Audio library — all messages</div>
@@ -448,7 +449,7 @@
     </div>
 
     <!-- SUNDAY VIEW -->
-    <div class="view" id="view-sunday" style="flex:1;overflow-y:auto">
+    <div class="view" id="view-sunday" style="flex:1 1 0;overflow-y:auto">
       <div class="sunday-view">
         <div class="sun-title">Sunday Service</div>
         <div class="sun-sub">Watch live or catch up on YouTube</div>
@@ -486,7 +487,7 @@
     </div>
 
     <!-- ADMIN VIEW -->
-    <div class="view" id="view-admin" style="flex:1;overflow-y:auto">
+    <div class="view" id="view-admin" style="flex:1 1 0;overflow-y:auto">
       <div class="admin-view">
         <div class="admin-title">Broadcast Studio</div>
         <div class="admin-sub">Admin access only</div>
@@ -536,25 +537,25 @@
         </div>
       </div>
     </div>
+  </div>
 
-    <div class="bottom-nav">
-      <div class="nav-item active" id="nav-live" onclick="switchTab('live',null,'nav-live')">
-        <svg class="nav-icon active" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
-        <span class="nav-label" style="color:var(--gold)">Live</span>
-        <div class="live-ring"></div>
-      </div>
-      <div class="nav-item" id="nav-archive" onclick="switchTab('archive',null,'nav-archive')">
-        <svg class="nav-icon" viewBox="0 0 24 24"><path d="M3 6h18M3 10h18M7 14h10M9 18h6" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
-        <span class="nav-label">Archive</span>
-      </div>
-      <div class="nav-item" id="nav-sunday" onclick="switchTab('sunday',null,'nav-sunday')">
-        <svg class="nav-icon" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2M10 12l5 3-5 3v-6z" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
-        <span class="nav-label">Sunday</span>
-      </div>
-      <div class="nav-item" id="nav-admin" style="display:none" onclick="switchTab('admin',null,'nav-admin')">
-        <svg class="nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M20 21a8 8 0 10-16 0" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
-        <span class="nav-label">Admin</span>
-      </div>
+  <div class="bottom-nav">
+    <div class="nav-item active" id="nav-live" onclick="switchTab('live',null,'nav-live')">
+      <svg class="nav-icon active" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+      <span class="nav-label" style="color:var(--gold)">Live</span>
+      <div class="live-ring"></div>
+    </div>
+    <div class="nav-item" id="nav-archive" onclick="switchTab('archive',null,'nav-archive')">
+      <svg class="nav-icon" viewBox="0 0 24 24"><path d="M3 6h18M3 10h18M7 14h10M9 18h6" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+      <span class="nav-label">Archive</span>
+    </div>
+    <div class="nav-item" id="nav-sunday" onclick="switchTab('sunday',null,'nav-sunday')">
+      <svg class="nav-icon" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2M10 12l5 3-5 3v-6z" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+      <span class="nav-label">Sunday</span>
+    </div>
+    <div class="nav-item" id="nav-admin" style="display:none" onclick="switchTab('admin',null,'nav-admin')">
+      <svg class="nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M20 21a8 8 0 10-16 0" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+      <span class="nav-label">Admin</span>
     </div>
   </div>
 

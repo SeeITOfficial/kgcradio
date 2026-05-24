@@ -26,7 +26,8 @@
     "lint": "^1.2.2",
     "mediasoup": "^3.19.22",
     "socket.io": "^4.8.3",
-    "uuid": "^14.0.0"
+    "uuid": "^14.0.0",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

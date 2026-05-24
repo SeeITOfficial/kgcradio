@@ -5,12 +5,27 @@ const SERVER_URL =
   window.__KGC_SERVER_URL ||
   import.meta.env.VITE_SERVER_URL ||
   "https://radio.gospelmentors.org";
-const ADMIN_SECRET = import.meta.env.VITE_ADMIN_SECRET || "churchradio2026";
+const ADMIN_SECRET = import.meta.env.VITE_ADMIN_SECRET;
+if (!ADMIN_SECRET) {
+  throw new Error("[KGC] VITE_ADMIN_SECRET is not set. Add it to .env.local and never hardcode it here.");
+}
 let socket = null;
 let broadcastState = null;
 let listeningState = null;
 let guestSpeakerState = null;
 let resumePlaybackHandler = null;
+
+// Shared mediasoup Device — created once per page load, reused everywhere.
+// Avoids redundant getRouterRtpCapabilities round-trips on every broadcast/listen/guest call.
+let _sharedDevice = null;
+async function getOrCreateDevice() {
+  if (_sharedDevice?.loaded) return _sharedDevice;
+  const { rtpCapabilities } = await emitWithAck("getRouterRtpCapabilities");
+  _sharedDevice = new Device();
+  await _sharedDevice.load({ routerRtpCapabilities: rtpCapabilities });
+  console.log("[device] Shared mediasoup device loaded");
+  return _sharedDevice;
+}
 
 function initSocket() {
   socket = io(SERVER_URL, {
@@ -140,12 +155,8 @@ export async function startBroadcast(
       );
     }
 
-    console.log("[broadcast] Getting router RTP capabilities...");
-    const { rtpCapabilities } = await emitWithAck("getRouterRtpCapabilities");
-
-    console.log("[broadcast] Creating mediasoup Device...");
-    const device = new Device();
-    await device.load({ routerRtpCapabilities: rtpCapabilities });
+    console.log("[broadcast] Getting/reusing mediasoup device...");
+    const device = await getOrCreateDevice();
 
     console.log("[broadcast] Creating send transport...");
     const { params: sendParams } = await emitWithAck("createWebRtcTransport", {
@@ -262,12 +273,8 @@ export async function stopBroadcast() {
 
 export async function startListening(audioElementSelector = "#audioPlayer") {
   try {
-    console.log("[listening] Getting router RTP capabilities...");
-    const { rtpCapabilities } = await emitWithAck("getRouterRtpCapabilities");
-
-    console.log("[listening] Creating mediasoup Device...");
-    const device = new Device();
-    await device.load({ routerRtpCapabilities: rtpCapabilities });
+    console.log("[listening] Getting/reusing mediasoup device...");
+    const device = await getOrCreateDevice();
 
     console.log("[listening] Creating recv transport...");
     const { params: recvParams } = await emitWithAck("createWebRtcTransport", {
@@ -439,12 +446,8 @@ export async function startSpeaking() {
     const audioTrack = stream.getAudioTracks()[0];
     if (!audioTrack) throw new Error("No audio track obtained");
 
-    console.log("[speaker] Getting router RTP capabilities...");
-    const { rtpCapabilities } = await emitWithAck("getRouterRtpCapabilities");
-
-    console.log("[speaker] Creating mediasoup Device...");
-    const device = new Device();
-    await device.load({ routerRtpCapabilities: rtpCapabilities });
+    console.log("[speaker] Getting/reusing mediasoup device...");
+    const device = await getOrCreateDevice();
 
     console.log("[speaker] Creating send transport...");
     const { params: sendParams } = await emitWithAck("createWebRtcTransport", {
@@ -559,15 +562,8 @@ export async function consumeGuestSpeaker(producerId, speakerName) {
   try {
     console.log("[guest] Consuming guest speaker:", speakerName, producerId);
 
-    // Step 1: get/create a mediasoup device
-    let device;
-    if (listeningState?.device) {
-      device = listeningState.device;
-    } else {
-      const { rtpCapabilities: routerCaps } = await emitWithAck("getRouterRtpCapabilities");
-      device = new Device();
-      await device.load({ routerRtpCapabilities: routerCaps });
-    }
+    // Step 1: get/reuse shared mediasoup device
+    const device = await getOrCreateDevice();
 
     // Step 2: ask server to create a recv transport AND consumer in one shot
     const guestResponse = await emitWithAck("consumeGuest", {
