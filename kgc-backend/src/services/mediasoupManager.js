@@ -1,46 +1,28 @@
 const mediasoup = require("mediasoup");
 const config = require("../config/mediasoup");
 
-let workers = [];
-let workerIndex = 0;
-const routers = new Map();
+let worker = null;
+let router = null;
 
 async function startWorkers() {
-  for (let i = 0; i < config.numWorkers; i++) {
-    const worker = await mediasoup.createWorker(config.workerSettings);
+  worker = await mediasoup.createWorker(config.workerSettings);
 
-    worker.on("died", (error) => {
-      console.error(`[mediasoup] Worker ${worker.pid} died`, error);
-      process.exit(1);
-    });
+  worker.on("died", (error) => {
+    console.error(`[mediasoup] Worker ${worker.pid} died`, error);
+    process.exit(1);
+  });
 
-    workers.push(worker);
-
-    console.log(`[mediasoup] Worker ${worker.pid} started`);
-  }
+  console.log(`[mediasoup] Worker ${worker.pid} started`);
 }
 
-function getWorker() {
-  const worker = workers[workerIndex];
-
-  workerIndex = (workerIndex + 1) % workers.length;
-
-  return worker;
-}
-
+// Single router — all transports (WebRTC + plain RTP) share the same router.
+// This is critical: the plain transport for FFmpeg must consume from the same
+// router where the broadcaster's producer lives.
 async function getRouter() {
-  const worker = getWorker();
-
-  if (routers.has(worker.pid)) {
-    return routers.get(worker.pid);
+  if (!router) {
+    router = await worker.createRouter(config.routerOptions);
+    console.log(`[mediasoup] Router created for worker ${worker.pid}`);
   }
-
-  const router = await worker.createRouter(config.routerOptions);
-
-  routers.set(worker.pid, router);
-
-  console.log(`[mediasoup] Router created for worker ${worker.pid}`);
-
   return router;
 }
 
@@ -66,19 +48,16 @@ async function createWebRtcTransport() {
 
 async function createPlainTransport() {
   const r = await getRouter();
-
   return r.createPlainTransport(config.plainTransportOptions);
 }
 
 async function getRtpCapabilities() {
   const r = await getRouter();
-
   return r.rtpCapabilities;
 }
 
 async function canConsume({ producerId, rtpCapabilities }) {
   const r = await getRouter();
-
   return r.canConsume({ producerId, rtpCapabilities });
 }
 

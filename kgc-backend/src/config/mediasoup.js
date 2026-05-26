@@ -3,8 +3,10 @@
 // Tuned for audio-only broadcast with low CPU overhead
 
 module.exports = {
-  // One worker per CPU core — for a 2-core VPS, 2 workers
-  numWorkers: Math.min(require('os').cpus().length, 2),
+  // Single worker — audio-only SFU, one worker is plenty.
+  // Multiple workers cause split-router bugs (plain RTP transport
+  // for FFmpeg lands on different router than the producer).
+  numWorkers: 1,
 
   workerSettings: {
     logLevel: 'warn',

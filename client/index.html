@@ -322,7 +322,7 @@
 <body>
 <div class="app-shell" id="app">
 
-  <audio id="audioPlayer" style="display:none"></audio>
+  <audio id="audioPlayer" crossorigin="anonymous" style="display:none"></audio>
 
   <div class="name-prompt" id="namePrompt">
     <div id="userLoginPanel">
@@ -500,7 +500,7 @@
               <span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span>
             </div>
           </div>
-          <input id="broadcastTitleInput" class="chat-input" placeholder="Today's message title (optional)" style="margin-bottom:12px;border-radius:10px;padding:10px 14px;width:100%" />
+          <input id="broadcastTitleInput" class="chat-input" placeholder="Broadcast title (optional)" style="margin-bottom:12px;border-radius:10px;padding:10px 14px;width:100%" />
           <button class="big-live-btn" id="goLiveBtn" onclick="handleGoLive()" ontouchend="event.preventDefault(); handleGoLive()">Go Live</button>
           <div id="notifyPanel" style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
             <div style="font-size:11px;color:var(--cream3);text-align:center;margin-bottom:2px">Schedule &amp; notify listeners</div>
@@ -563,7 +563,7 @@
   <div id="categoryModal">
     <div class="category-card">
       <div class="cat-title">Save Recording</div>
-      <div class="cat-text">Choose a category for this sermon:</div>
+      <div class="cat-text">Choose a category or create a new one. You can skip and categorize later.</div>
       <div class="cat-chips" id="categoryChips"></div>
       <div class="cat-input-row">
         <input class="cat-input" id="newCategoryInput" placeholder="Add category" />
@@ -711,6 +711,10 @@ function joinApp() {
       document.querySelectorAll('audio[id^="guestAudio_"]').forEach(el => {
         try { el.pause(); el.remove(); } catch {}
       });
+      // Reload archive after delays — upload is async, retry a few times to catch it
+      setTimeout(() => loadArchive(), 10000);
+      setTimeout(() => loadArchive(), 25000);
+      setTimeout(() => loadArchive(), 60000);
     },
     onSpeakApproved: async ({ mode }) => {
       console.log('[ui] Speak request approved:', mode);
@@ -880,6 +884,8 @@ function switchTab(tab, tabEl, navId) {
     navEl.querySelector('.nav-icon').classList.add('active');
     navEl.querySelector('.nav-label').style.color = 'var(--gold)';
   }
+  // Refresh archive list every time the tab is opened
+  if (tab === 'archive') loadArchive();
 }
 
 function showAdminLogin() {
@@ -1019,12 +1025,15 @@ function toggleMuteSpeaker(socketId, btn) {
 }
 
 function getDefaultCategories() {
-  return ['All', 'This Week', 'Bookmarks', 'Teachings', 'Devotions', 'Prayer'];
+  return ['All', 'This Week', 'Bookmarks'];
 }
 
 function initializeCategories() {
-  const stored = localStorage.getItem('kgcCategories');
-  if (!stored) {
+  const stored = JSON.parse(localStorage.getItem('kgcCategories') || '[]');
+  // Reset if stored list still has old predefined categories (Teachings, Devotions, Prayer)
+  const staleCategories = ['Teachings', 'Devotions', 'Prayer'];
+  const hasStale = staleCategories.some(s => stored.includes(s));
+  if (!stored.length || hasStale) {
     localStorage.setItem('kgcCategories', JSON.stringify(getDefaultCategories()));
   }
   renderFilterChips();
@@ -1125,26 +1134,34 @@ function applyFilters(category) {
 async function loadArchive() {
   try {
     const res = await fetch(SERVER_URL + '/api/sermons');
-    const sermons = await res.json();
+    const data = await res.json();
+    const sermons = data.sermons || [];
     const list = document.querySelector('.sermon-list');
     list.innerHTML = '';
 
-    sermons.forEach(sermon => {
-      const durationMin = Math.floor(sermon.duration / 60);
-      const durationSec = sermon.duration % 60;
-      const durationStr = `${durationMin}:${durationSec < 10 ? '0' : ''}${durationSec}`;
+    if (sermons.length === 0) {
+      list.innerHTML = '<div style="color:var(--cream3);text-align:center;padding:40px 20px;font-size:14px">No recordings yet</div>';
+      return;
+    }
 
-      const date = new Date(sermon.recordedAt);
-      const month = date.toLocaleString('en-US', { month: 'short' });
-      const day = date.getDate();
-      const timeStr = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-      const dateStr = `${month} ${day} · ${timeStr}`;
+    sermons.forEach(sermon => {
+      const durationSecs = parseInt(sermon.duration) || 0;
+      const durationMin = Math.floor(durationSecs / 60);
+      const durationSec = durationSecs % 60;
+      const durationStr = durationSecs > 0 ? `${durationMin}:${durationSec < 10 ? '0' : ''}${durationSec}` : '';
+
+      const rawDate = sermon.uploadedAt || sermon.lastModified;
+      const date = rawDate ? new Date(rawDate) : null;
+      const month = date ? date.toLocaleString('en-US', { month: 'short' }) : '';
+      const day = date ? date.getDate() : '';
+      const timeStr = date ? date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : '';
+      const dateStr = date ? `${month} ${day} · ${timeStr}` : '';
 
       const card = document.createElement('div');
       card.className = 'sermon-card';
       card.setAttribute('data-sermon-key', sermon.key);
       card.setAttribute('data-category', sermon.category || 'Uncategorized');
-      card.setAttribute('data-recorded-at', sermon.recordedAt);
+      card.setAttribute('data-recorded-at', rawDate || '');
       card.style.cssText = 'min-height:80px;padding:16px;display:flex;flex-direction:column;gap:0;background:var(--dark3);border-radius:10px;border:1px solid rgba(255,255,255,0.04);cursor:pointer;transition:all 0.2s';
 
       card.innerHTML = `
@@ -1164,10 +1181,31 @@ async function loadArchive() {
         </div>
       `;
 
-      card.addEventListener('click', (e) => {
+      card.addEventListener('click', async (e) => {
         if (e.target.classList.contains('sermon-btn')) return;
         const ap = document.getElementById('audioPlayer');
-        ap.src = sermon.streamUrl;
+
+        // Fetch presigned stream URL (inline playback, no forced download)
+        // Must clear srcObject first — browser ignores ap.src when srcObject is set (WebRTC remnant)
+        ap.srcObject = null;
+        try {
+          const encodedKey = btoa(sermon.key);
+          const streamRes = await fetch(SERVER_URL + '/api/sermons/' + encodedKey + '/stream');
+          const streamData = await streamRes.json();
+          ap.src = streamData.url;
+          ap.type = 'audio/ogg; codecs=opus';
+        } catch (err) {
+          ap.src = sermon.url;
+          ap.type = 'audio/ogg; codecs=opus';
+        }
+
+        ap.pause();
+        ap.load();
+        await new Promise((res) => {
+          ap.oncanplay = res;
+          ap.onerror = res;
+          setTimeout(res, 3000);
+        });
 
         const playPromise = ap.play();
         if (playPromise !== undefined) {
@@ -1185,13 +1223,7 @@ async function loadArchive() {
         if (npTitle) npTitle.textContent = sermon.title;
 
         const npBroadcaster = document.getElementById('npBroadcaster');
-        if (npBroadcaster) {
-          const date = new Date(sermon.recordedAt);
-          const month = date.toLocaleString('en-US', { month: 'short' });
-          const day = date.getDate();
-          const timeStr = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-          npBroadcaster.textContent = `${month} ${day} · ${timeStr}`;
-        }
+        if (npBroadcaster) npBroadcaster.textContent = dateStr;
 
         const npLabel = document.getElementById('npLabel');
         if (npLabel) npLabel.textContent = 'NOW PLAYING';
@@ -1215,13 +1247,20 @@ async function loadArchive() {
       }
 
       const downloadBtn = card.querySelector('.sermon-download');
-      downloadBtn.addEventListener('click', (e) => {
+      downloadBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        const a = document.createElement('a');
-        a.href = sermon.downloadUrl;
-        a.download = sermon.filename || sermon.title + '.opus';
-        a.target = '_blank';
-        a.click();
+        try {
+          const encodedKey = btoa(sermon.key);
+          const dlRes = await fetch(SERVER_URL + '/api/sermons/' + encodedKey + '/download');
+          const { url } = await dlRes.json();
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = sermon.filename || sermon.title + '.opus';
+          a.target = '_blank';
+          a.click();
+        } catch (err) {
+          showToast('Download failed');
+        }
       });
       downloadBtn.addEventListener('mouseover', () => {
         downloadBtn.style.color = 'var(--gold)';
@@ -1233,7 +1272,7 @@ async function loadArchive() {
       const shareBtn = card.querySelector('.sermon-share');
       shareBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        const shareMessage = `Listen to this sermon from Kingdom Gospel Church: ${sermon.title}\n\nStream or download: ${sermon.streamUrl}\n\nJoin the radio app: https://radio.gospelmentors.org`;
+        const shareMessage = `Listen to this sermon from Kingdom Gospel Church: ${sermon.title}\n\nJoin the radio app: https://radio.gospelmentors.org`;
 
         if (navigator.share) {
           try {
@@ -1351,12 +1390,10 @@ async function loadArchive() {
               const res = await fetch(SERVER_URL + '/api/sermons/' + btoa(sermon.key), {
                 method: 'PATCH',
                 headers: {
-                  'Content-Type': 'application/json'
+                  'Content-Type': 'application/json',
+                  'x-admin-secret': localStorage.getItem('kgcAdminToken') || 'churchradio2026'
                 },
-                body: JSON.stringify({
-                  title: newTitle,
-                  adminSecret: localStorage.getItem('kgcAdminToken') || 'churchradio2026'
-                })
+                body: JSON.stringify({ title: newTitle })
               });
               if (!res.ok) throw new Error('Rename failed');
               sermon.title = newTitle;
@@ -1411,6 +1448,86 @@ async function loadArchive() {
 
           input.focus();
           input.select();
+        });
+      }
+
+      // Long-press to delete (admin only)
+      if (isAdmin) {
+        let longPressTimer = null;
+
+        const showDeleteConfirm = () => {
+          const overlay = document.createElement('div');
+          overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:1000';
+
+          const modal = document.createElement('div');
+          modal.style.cssText = 'background:var(--dark3);border:1px solid rgba(224,48,48,0.3);border-radius:12px;padding:24px;width:90%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,0.5)';
+
+          const title = document.createElement('div');
+          title.textContent = 'Delete Recording?';
+          title.style.cssText = 'font-size:16px;font-weight:700;color:var(--cream);margin-bottom:8px';
+
+          const sub = document.createElement('div');
+          sub.textContent = sermon.title;
+          sub.style.cssText = 'font-size:13px;color:var(--cream3);margin-bottom:20px;line-height:1.4';
+
+          const warn = document.createElement('div');
+          warn.textContent = 'This will permanently delete the recording from the archive and storage. This cannot be undone.';
+          warn.style.cssText = 'font-size:12px;color:#E03030;margin-bottom:20px;line-height:1.5';
+
+          const btnRow = document.createElement('div');
+          btnRow.style.cssText = 'display:flex;gap:10px';
+
+          const cancelBtn = document.createElement('button');
+          cancelBtn.textContent = 'Cancel';
+          cancelBtn.style.cssText = 'flex:1;padding:12px;border-radius:8px;background:rgba(255,255,255,0.08);border:none;color:var(--cream);font-size:14px;font-weight:600;cursor:pointer';
+
+          const deleteBtn = document.createElement('button');
+          deleteBtn.textContent = 'Delete';
+          deleteBtn.style.cssText = 'flex:1;padding:12px;border-radius:8px;background:#E03030;border:none;color:#fff;font-size:14px;font-weight:600;cursor:pointer';
+
+          cancelBtn.onclick = () => overlay.remove();
+          deleteBtn.onclick = async () => {
+            deleteBtn.textContent = 'Deleting...';
+            deleteBtn.disabled = true;
+            try {
+              const encodedKey = btoa(sermon.key);
+              const res = await fetch(SERVER_URL + '/api/sermons/' + encodedKey, {
+                method: 'DELETE',
+                headers: { 'x-admin-secret': localStorage.getItem('kgcAdminToken') || 'churchradio2026' }
+              });
+              if (!res.ok) throw new Error('Delete failed');
+              overlay.remove();
+              card.remove();
+              showToast('Recording deleted');
+            } catch (err) {
+              console.error('Delete error:', err);
+              showToast('Failed to delete recording');
+              overlay.remove();
+            }
+          };
+
+          overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+          btnRow.appendChild(cancelBtn);
+          btnRow.appendChild(deleteBtn);
+          modal.appendChild(title);
+          modal.appendChild(sub);
+          modal.appendChild(warn);
+          modal.appendChild(btnRow);
+          overlay.appendChild(modal);
+          document.body.appendChild(overlay);
+        };
+
+        // Touch long-press (600ms)
+        card.addEventListener('touchstart', (e) => {
+          longPressTimer = setTimeout(() => { showDeleteConfirm(); }, 600);
+        }, { passive: true });
+        card.addEventListener('touchend', () => clearTimeout(longPressTimer));
+        card.addEventListener('touchmove', () => clearTimeout(longPressTimer));
+
+        // Desktop right-click
+        card.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          showDeleteConfirm();
         });
       }
 
@@ -2041,7 +2158,7 @@ function startWaveform() {
     ctx.strokeStyle = grad;
     ctx.lineWidth = 1.5;
 
-    const hasLiveAudio = (isListening || isBroadcasting) && !!audioEl?.srcObject;
+    const hasLiveAudio = (isListening || isBroadcasting) && (!!audioEl?.srcObject || !!audioEl?.src);
     if (ensureAnalyser() && hasLiveAudio) {
       if (audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume().catch(() => {});
@@ -2252,18 +2369,25 @@ function showCategoryModal() {
 
   // Render category chips
   chipsContainer.innerHTML = '';
-  baseCategories.forEach(cat => {
-    const chip = document.createElement('div');
-    chip.className = 'cat-chip';
-    chip.textContent = cat;
-    chip.addEventListener('click', () => {
-      document.querySelectorAll('#categoryChips .cat-chip').forEach(c => c.classList.remove('selected'));
-      chip.classList.add('selected');
-      selectedCategory = cat;
-      saveBtn.disabled = false;
+  if (baseCategories.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'grid-column:1/-1;text-align:center;color:var(--cream3);font-size:12px;padding:12px 0';
+    empty.textContent = 'No categories yet - create one below';
+    chipsContainer.appendChild(empty);
+  } else {
+    baseCategories.forEach(cat => {
+      const chip = document.createElement('div');
+      chip.className = 'cat-chip';
+      chip.textContent = cat;
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('#categoryChips .cat-chip').forEach(c => c.classList.remove('selected'));
+        chip.classList.add('selected');
+        selectedCategory = cat;
+        saveBtn.disabled = false;
+      });
+      chipsContainer.appendChild(chip);
     });
-    chipsContainer.appendChild(chip);
-  });
+  }
 
   // Add new category handler
   const addNewCategory = () => {

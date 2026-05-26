@@ -76,6 +76,11 @@ module.exports = function setupSocket(io) {
         { kind, rtpParameters, adminSecret, title, broadcasterName },
         callback,
       ) => {
+        console.log("[socket] Produce event received", {
+          kind,
+          title,
+          broadcasterName,
+        });
         try {
           // Validate admin credentials
           if (adminSecret !== ADMIN_SECRET) {
@@ -219,7 +224,9 @@ module.exports = function setupSocket(io) {
       const listener = broadcastState.state.listeners.get(socket.id);
       const isBroadcaster = socket.id === broadcastState.state.broadcaster;
       if (!listener && !isBroadcaster) return;
-      const senderName = listener ? listener.name : (broadcastState.state.broadcasterName || 'Pastor');
+      const senderName = listener
+        ? listener.name
+        : broadcastState.state.broadcasterName || "Pastor";
 
       // Sanitise: trim whitespace, strip HTML tags
       const clean = (text || "")
@@ -561,31 +568,27 @@ module.exports = function setupSocket(io) {
       },
     );
 
+    socket.on("resumeConsumer", async ({ consumerId }, callback) => {
+      try {
+        let foundConsumer = null;
 
-    socket.on(
-      "resumeConsumer",
-      async ({ consumerId }, callback) => {
-        try {
-          let foundConsumer = null;
-
-          broadcastState.state.consumers.forEach((consumer) => {
-            if (consumer.id === consumerId) {
-              foundConsumer = consumer;
-            }
-          });
-
-          if (!foundConsumer) {
-            return callback({ error: "Consumer not found" });
+        broadcastState.state.consumers.forEach((consumer) => {
+          if (consumer.id === consumerId) {
+            foundConsumer = consumer;
           }
+        });
 
-          await foundConsumer.resume();
-
-          callback({ success: true });
-        } catch (err) {
-          callback({ error: err.message });
+        if (!foundConsumer) {
+          return callback({ error: "Consumer not found" });
         }
-      },
-    );
+
+        await foundConsumer.resume();
+
+        callback({ success: true });
+      } catch (err) {
+        callback({ error: err.message });
+      }
+    });
 
     // ─── Consume a guest speaker's producer ───────────────────────────────────
     // Different from 'consume' which always uses the main broadcaster's producer

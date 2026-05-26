@@ -2,7 +2,7 @@
 // REST endpoints for the sermon archive
 // These are simple HTTP routes — no WebRTC involved
 
-const { listSermons, deleteSermon, updateSermonTitle, getPresignedUrl } = require('../services/storage')
+const { listSermons, deleteSermon, updateSermonTitle, getPresignedUrl, getStreamUrl } = require('../services/storage')
 const broadcastState = require('../services/broadcastState')
 const { getRecordingSize } = require('../services/recorder')
 
@@ -24,6 +24,17 @@ module.exports = async function sermonRoutes(fastify) {
       })
 
       return result
+    } catch (err) {
+      reply.code(500).send({ error: err.message })
+    }
+  })
+
+  // GET /api/sermons/:encodedKey/stream — get presigned URL for inline audio playback
+  fastify.get('/sermons/:encodedKey/stream', async (req, reply) => {
+    try {
+      const key = Buffer.from(req.params.encodedKey, 'base64').toString('utf-8')
+      const url = await getStreamUrl(key, 3600)
+      return { url }
     } catch (err) {
       reply.code(500).send({ error: err.message })
     }

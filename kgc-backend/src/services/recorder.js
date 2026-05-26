@@ -26,6 +26,7 @@ async function startRecording(producer) {
 
   // 1. Create plain RTP transport (internal, loopback only)
   const transport = await createPlainTransport();
+  console.log(`[recorder] Created plain transport: ${transport.id}`);
 
   // 2. Consume the broadcaster's producer via plain RTP
   //    This gives us a direct RTP tap into the audio stream
@@ -37,7 +38,7 @@ async function startRecording(producer) {
           mimeType: "audio/opus",
           kind: "audio",
           clockRate: 48000,
-          channels: 1,
+          channels: 2,
           payloadType: 100,
           parameters: {},
           rtcpFeedback: [],
@@ -47,6 +48,7 @@ async function startRecording(producer) {
     },
     paused: false,
   });
+  console.log(`[recorder] Created consumer from producer: ${consumer.id}`);
 
   // 3. Connect transport to FFmpeg's listening port
   const ffmpegPort = 20000;
@@ -57,15 +59,30 @@ async function startRecording(producer) {
     port: ffmpegPort,
     rtcpPort,
   });
+  console.log(
+    `[recorder] Transport connected to FFmpeg (port ${ffmpegPort}, RTCP ${rtcpPort})`,
+  );
 
   // 4. Build output file path
   const sessionId = uuidv4();
   const timestamp = dayjs().format("YYYY-MM-DD_HH-mm");
   const filename = `sermon_${timestamp}_${sessionId.slice(0, 8)}.opus`;
-  const localPath = path.join(
-    process.env.RECORDINGS_DIR || "./recordings",
-    filename,
-  );
+  const recordingsDir = process.env.RECORDINGS_DIR || "./recordings";
+
+  // Ensure recordings directory exists
+  if (!fs.existsSync(recordingsDir)) {
+    try {
+      fs.mkdirSync(recordingsDir, { recursive: true });
+      console.log(`[recorder] Created recordings directory: ${recordingsDir}`);
+    } catch (err) {
+      console.error(
+        `[recorder] Failed to create recordings directory: ${err.message}`,
+      );
+      throw err;
+    }
+  }
+
+  const localPath = path.join(recordingsDir, filename);
 
   // 5. Spawn FFmpeg
   //
@@ -82,6 +99,7 @@ async function startRecording(producer) {
   const sdpContent = buildSdp(ffmpegPort, consumer.rtpParameters);
   const sdpPath = localPath.replace(".opus", ".sdp");
   fs.writeFileSync(sdpPath, sdpContent);
+  console.log(`[recorder] SDP file written to: ${sdpPath}`);
 
   const ffmpegArgs = [
     "-protocol_whitelist",
@@ -103,22 +121,35 @@ async function startRecording(producer) {
     "-ar",
     "48000",
     "-ac",
+    "2",
+    "-flush_packets",
     "1",
     localPath,
   ];
 
   const ffmpeg = spawn("ffmpeg", ffmpegArgs);
+  console.log(`[recorder] FFmpeg spawned with PID ${ffmpeg.pid}`);
+  console.log(`[recorder] Output file: ${localPath}`);
 
   ffmpeg.stderr.on("data", (data) => {
-    // FFmpeg logs to stderr even for info — only log errors
     const msg = data.toString();
-    if (msg.includes("Error") || msg.includes("error")) {
-      console.error("[ffmpeg]", msg);
-    }
+    console.log("[ffmpeg] stderr:", msg.trim());
+  });
+
+  ffmpeg.stdout.on("data", (data) => {
+    const msg = data.toString();
+    console.log("[ffmpeg] stdout:", msg.trim());
+  });
+
+  ffmpeg.on("error", (err) => {
+    console.error("[ffmpeg] Process error:", err.message);
   });
 
   ffmpeg.on("close", (code) => {
     console.log(`[recorder] FFmpeg exited with code ${code}`);
+    if (code !== 0) {
+      console.error(`[recorder] FFmpeg exited with error code ${code}`);
+    }
     // Clean up SDP file
     try {
       fs.unlinkSync(sdpPath);
@@ -154,27 +185,32 @@ async function stopRecording(sermonTitle = null, discard = false) {
   } = activeRecording;
   activeRecording = null;
 
-  // 1. Gracefully stop FFmpeg (SIGTERM → finishes writing)
-  ffmpeg.kill("SIGTERM");
+  // 1. Close mediasoup resources FIRST so FFmpeg receives an RTP EOF
+  //    and can flush + finalize the opus container cleanly on its own
+  try { consumer.close(); } catch {}
+  try { transport.close(); } catch {}
+
+  // 2. Wait up to 8s for FFmpeg to detect RTP EOF and exit on its own.
+  //    Send SIGTERM at 3s if still running, SIGKILL at 8s as last resort.
   await new Promise((resolve) => {
-    ffmpeg.on("close", resolve);
-    setTimeout(() => {
-      try {
-        ffmpeg.kill("SIGKILL");
-      } catch {}
+    const sigterm = setTimeout(() => {
+      try { ffmpeg.kill("SIGTERM"); } catch {}
+    }, 3000);
+    const sigkill = setTimeout(() => {
+      try { ffmpeg.kill("SIGKILL"); } catch {}
       resolve();
-    }, 5000);
+    }, 8000);
+    ffmpeg.on("close", () => {
+      clearTimeout(sigterm);
+      clearTimeout(sigkill);
+      resolve();
+    });
   });
 
-  // 2. Close mediasoup resources
-  try {
-    consumer.close();
-  } catch {}
-  try {
-    transport.close();
-  } catch {}
+  // 3. Small delay to ensure OS flushes file buffers to disk
+  await new Promise((res) => setTimeout(res, 500));
 
-  // 3. Calculate duration
+  // 4. Calculate duration
   const durationSeconds = Math.round((Date.now() - startTime) / 1000);
   const fileSize = fs.existsSync(localPath) ? fs.statSync(localPath).size : 0;
 
@@ -184,19 +220,42 @@ async function stopRecording(sermonTitle = null, discard = false) {
 
   // 4. If cancelled within grace period, discard without uploading
   if (discard) {
-    try { fs.unlinkSync(localPath); } catch {}
-    console.log('[recorder] Recording discarded (cancelled within grace period)');
+    try {
+      fs.unlinkSync(localPath);
+    } catch {}
+    console.log(
+      "[recorder] Recording discarded (cancelled within grace period)",
+    );
     return { sessionId, filename, durationSeconds, fileSize, discarded: true };
   }
 
-  // 4. Upload to Cloudflare R2 in background (don't block the response)
+  // 5. Skip upload if file is empty
+  if (fileSize === 0) {
+    console.warn(`[recorder] Recording is 0 bytes — skipping upload, deleting local file`);
+    try { fs.unlinkSync(localPath); } catch {}
+    return { sessionId, filename, durationSeconds, fileSize, skipped: true };
+  }
+
+  // 6. Upload to Cloudflare R2 in background (don't block the response)
   // Use a Promise-based approach with timeout protection instead of setImmediate
   const uploadPromise = (async () => {
     try {
       console.log(`[recorder] Upload starting for ${filename}`);
 
       const rawTitle = sermonTitle || buildDefaultTitle();
-      const title = rawTitle.replace(/[^\x20-\x7E]/g, '').replace(/[\r\n]/g, ' ').trim().slice(0, 200);
+      // R2/S3 metadata headers must be printable ASCII only, no control chars.
+      // Extra: encode to latin-1 safe subset — replace anything outside 0x20-0x7E
+      // and also strip characters that confuse HTTP header parsers.
+      const title =
+        rawTitle
+          .normalize("NFD") // decompose accented chars
+          .replace(/[\u0300-\u036f]/g, "") // strip diacritic combining marks
+          .replace(/[^\x20-\x7E]/g, "") // strip remaining non-ASCII
+          .replace(/[\r\n\t]/g, " ") // no control chars
+          .replace(/\s+/g, " ") // collapse whitespace
+          .trim()
+          .slice(0, 150) || // conservative length limit
+        "Sermon";
       const r2Key = `sermons/${dayjs().format("YYYY/MM")}/${filename}`;
 
       // Upload with timeout (30s should be sufficient for sermon files)
@@ -204,7 +263,7 @@ async function stopRecording(sermonTitle = null, discard = false) {
         uploadToR2({
           key: r2Key,
           localPath,
-          contentType: "audio/ogg",
+          contentType: "audio/ogg; codecs=opus",
           metadata: {
             title,
             duration: String(durationSeconds),
@@ -214,8 +273,8 @@ async function stopRecording(sermonTitle = null, discard = false) {
         }),
         new Promise((_, reject) =>
           setTimeout(
-            () => reject(new Error("Upload timeout after 30s")),
-            30000,
+            () => reject(new Error("Upload timeout after 3min")),
+            180000,
           ),
         ),
       ]);
@@ -250,7 +309,7 @@ async function stopRecording(sermonTitle = null, discard = false) {
 // SDP = Session Description Protocol — tells FFmpeg what to expect on which port
 function buildSdp(port, rtpParameters) {
   const codec = rtpParameters.codecs[0];
-  const channels = codec.channels || 1;
+  const channels = codec.channels || 2;
   return [
     "v=0",
     "o=- 0 0 IN IP4 127.0.0.1",
