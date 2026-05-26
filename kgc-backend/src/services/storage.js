@@ -129,6 +129,8 @@ async function listSermons({ limit = 50, cursor = null } = {}) {
         }),
     );
 
+    sermons.sort((a, b) => new Date(b.lastModified) - new Date(a.lastModified));
+
     return {
       sermons,
       hasMore: response.IsTruncated || false,
