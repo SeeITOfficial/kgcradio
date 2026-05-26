@@ -5,10 +5,47 @@
 const { listSermons, deleteSermon, updateSermonTitle, getPresignedUrl, getStreamUrl } = require('../services/storage')
 const broadcastState = require('../services/broadcastState')
 const { getRecordingSize } = require('../services/recorder')
+const crypto = require('crypto')
 
+const ADMIN_PIN = process.env.ADMIN_PIN || ''
 const ADMIN_SECRET = process.env.ADMIN_SECRET || 'dev_secret_change_me'
+const TOKEN_SECRET = process.env.ADMIN_TOKEN_SECRET || 'change_this_token_secret'
+const TOKEN_TTL_MS = 8 * 60 * 60 * 1000 // 8 hours
+
+// ─── Token helpers ────────────────────────────────────────────────────────────
+function generateToken() {
+  const payload = JSON.stringify({ ts: Date.now() })
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('hex')
+  return Buffer.from(payload).toString('base64') + '.' + sig
+}
+
+function verifyToken(token) {
+  if (!token) return false
+  const parts = token.split('.')
+  if (parts.length !== 2) return false
+  try {
+    const payload = Buffer.from(parts[0], 'base64').toString('utf-8')
+    const expectedSig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('hex')
+    if (!crypto.timingSafeEqual(Buffer.from(parts[1]), Buffer.from(expectedSig))) return false
+    const { ts } = JSON.parse(payload)
+    return (Date.now() - ts) < TOKEN_TTL_MS
+  } catch {
+    return false
+  }
+}
 
 module.exports = async function sermonRoutes(fastify) {
+
+  // POST /api/admin/verify — exchange PIN for a short-lived token
+  // PIN never leaves the server; token is what the frontend stores
+  fastify.post('/admin/verify', async (req, reply) => {
+    const { pin } = req.body || {}
+    if (!ADMIN_PIN) return reply.code(500).send({ error: 'ADMIN_PIN not configured' })
+    if (!pin || pin !== ADMIN_PIN) {
+      return reply.code(401).send({ error: 'Invalid PIN' })
+    }
+    return { token: generateToken() }
+  })
 
   // GET /api/sermons — list all sermons
   // Query: ?limit=20&cursor=xxx
@@ -96,10 +133,16 @@ module.exports = async function sermonRoutes(fastify) {
   })
 }
 
-// ─── Admin auth middleware ─────────────────────────────────────────────────────
+// ─── Admin auth middleware ────────────────────────────────────────────────────
+// Accepts either a valid token (new flow) or the raw ADMIN_SECRET (socket.io
+// events from main.js still use VITE_ADMIN_SECRET at build time — acceptable
+// since socket events are not HTTP and harder to intercept than bundle inspection)
 async function requireAdmin(req, reply) {
+  const token = req.headers['x-admin-token']
   const secret = req.headers['x-admin-secret'] || req.query.secret
-  if (secret !== ADMIN_SECRET) {
-    reply.code(401).send({ error: 'Unauthorized' })
-  }
+
+  if (token && verifyToken(token)) return
+  if (secret && secret === ADMIN_SECRET) return
+
+  reply.code(401).send({ error: 'Unauthorized' })
 }

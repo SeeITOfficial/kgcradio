@@ -335,7 +335,7 @@
     <div id="adminLoginPanel" style="display:none;width:100%">
       <div class="np-logo">Kingdom Intergenerational<br>Mentors Churches</div>
       <div style="font-size:13px;color:var(--gold);text-align:center;margin-bottom:18px">Admin Login</div>
-      <input class="np-input" id="adminPasswordInput" type="password" placeholder="Admin password" />
+      <input class="np-input" id="adminPasswordInput" type="password" placeholder="Enter 6-digit PIN" maxlength="6" inputmode="numeric" pattern="[0-9]*" />
       <button class="np-btn" onclick="tryAdminLogin()">Login as Admin</button>
       <p id="adminLoginError" style="color:#E03030;font-size:12px;margin-top:8px;display:none;text-align:center">Incorrect password</p>
       <p style="font-size:12px;color:var(--cream3);cursor:pointer;text-decoration:underline;margin-top:8px;text-align:center" onclick="hideAdminLogin()">Cancel</p>
@@ -599,7 +599,8 @@ let messageCleanupInterval = null;
 function joinApp() {
   if (hasJoined) return;
 
-  if (localStorage.getItem('kgcAdminToken') === 'churchradio2026' && window.__kgcAdminSession === true) {
+  if (sessionStorage.getItem('kgcAdminSession') === '1' && window.__kgcAdminSession === true) {
+    window.__kgcAdminToken = sessionStorage.getItem('kgcAdminToken') || null;
     isAdmin = true;
   }
 
@@ -800,9 +801,9 @@ function joinApp() {
               <button class="am-del" style="color:var(--gold)"
                 onclick="toggleMuteSpeaker('${s.socketId}', this)">Mute</button>
               <button class="am-del" style="color:#E03030"
-                onclick="getSocket().emit('adminRemoveSpeaker',{targetSocketId:'${s.socketId}',adminSecret:(localStorage.getItem('kgcAdminToken') || 'churchradio2026')})">Remove</button>
+                onclick="getSocket().emit('adminRemoveSpeaker',{targetSocketId:'${s.socketId}',adminSecret:window.__kgcAdminToken})">Remove</button>
               <button class="am-del" style="color:#E03030"
-                onclick="getSocket().emit('adminBanUser',{targetSocketId:'${s.socketId}',adminSecret:(localStorage.getItem('kgcAdminToken') || 'churchradio2026')})">Ban</button>
+                onclick="getSocket().emit('adminBanUser',{targetSocketId:'${s.socketId}',adminSecret:window.__kgcAdminToken})">Ban</button>
             </div>
           </div>
         </div>
@@ -900,21 +901,38 @@ function hideAdminLogin() {
   document.getElementById('adminLoginError').style.display = 'none';
 }
 
-function tryAdminLogin() {
-  const pw = document.getElementById('adminPasswordInput').value.trim();
-  if (pw === 'churchradio2026') {
-    isAdmin = true;
-    localStorage.setItem('kgcAdminToken', pw);
-    window.__kgcAdminSession = true;
-    // Use whatever name is already in the name field, or default to 'Pastor'
-    const nameInput = document.getElementById('nameInput');
-    if (!nameInput.value.trim()) nameInput.value = 'Pastor Stephen Kimbowa';
-    document.getElementById('adminLoginPanel').style.display = 'none';
-    document.getElementById('adminLoginError').style.display = 'none';
-    joinApp();
-  } else {
+async function tryAdminLogin() {
+  const pin = document.getElementById('adminPasswordInput').value.trim();
+  if (!pin) return;
+  const btn = document.querySelector('#adminLoginPanel .np-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(SERVER_URL + '/api/admin/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin }),
+    });
+    const data = await res.json();
+    if (res.ok && data.token) {
+      isAdmin = true;
+      sessionStorage.setItem('kgcAdminSession', '1');
+      sessionStorage.setItem('kgcAdminToken', data.token);
+      window.__kgcAdminSession = true;
+      window.__kgcAdminToken = data.token;
+      const nameInput = document.getElementById('nameInput');
+      if (!nameInput.value.trim()) nameInput.value = 'Pastor Stephen Kimbowa';
+      document.getElementById('adminLoginPanel').style.display = 'none';
+      document.getElementById('adminLoginError').style.display = 'none';
+      joinApp();
+    } else {
+      document.getElementById('adminLoginError').style.display = 'block';
+      document.getElementById('adminPasswordInput').value = '';
+    }
+  } catch {
     document.getElementById('adminLoginError').style.display = 'block';
     document.getElementById('adminPasswordInput').value = '';
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -971,7 +989,7 @@ function addSpeakerRequestCard(socketId, name) {
     socket.emit('adminRespondToSpeaker', {
       targetSocketId: socketId,
       action: 'allow-everyone',
-      adminSecret: (localStorage.getItem('kgcAdminToken') || 'churchradio2026'),
+      adminSecret: window.__kgcAdminToken,
     });
     card.remove();
     if (list.children.length === 0) panel.style.display = 'none';
@@ -982,7 +1000,7 @@ function addSpeakerRequestCard(socketId, name) {
     socket.emit('adminRespondToSpeaker', {
       targetSocketId: socketId,
       action: 'allow-solo',
-      adminSecret: (localStorage.getItem('kgcAdminToken') || 'churchradio2026'),
+      adminSecret: window.__kgcAdminToken,
     });
     card.remove();
     if (list.children.length === 0) panel.style.display = 'none';
@@ -993,7 +1011,7 @@ function addSpeakerRequestCard(socketId, name) {
     socket.emit('adminRespondToSpeaker', {
       targetSocketId: socketId,
       action: 'reject',
-      adminSecret: (localStorage.getItem('kgcAdminToken') || 'churchradio2026'),
+      adminSecret: window.__kgcAdminToken,
     });
     card.remove();
     if (list.children.length === 0) panel.style.display = 'none';
@@ -1015,7 +1033,7 @@ function toggleMuteSpeaker(socketId, btn) {
   const isMuted = btn.textContent === 'Unmute';
   getSocket().emit('adminMuteSpeaker', {
     targetSocketId: socketId,
-    adminSecret: (localStorage.getItem('kgcAdminToken') || 'churchradio2026'),
+    adminSecret: window.__kgcAdminToken,
   }, (res) => {
     if (res?.success) {
       btn.textContent = res.muted ? 'Unmute' : 'Mute';
@@ -1391,7 +1409,7 @@ async function loadArchive() {
                 method: 'PATCH',
                 headers: {
                   'Content-Type': 'application/json',
-                  'x-admin-secret': localStorage.getItem('kgcAdminToken') || 'churchradio2026'
+                  'x-admin-token': window.__kgcAdminToken
                 },
                 body: JSON.stringify({ title: newTitle })
               });
@@ -1493,7 +1511,7 @@ async function loadArchive() {
               const encodedKey = btoa(sermon.key);
               const res = await fetch(SERVER_URL + '/api/sermons/' + encodedKey, {
                 method: 'DELETE',
-                headers: { 'x-admin-secret': localStorage.getItem('kgcAdminToken') || 'churchradio2026' }
+                headers: { 'x-admin-token': window.__kgcAdminToken }
               });
               if (!res.ok) throw new Error('Delete failed');
               overlay.remove();
@@ -1723,7 +1741,7 @@ async function cancelLiveNow() {
   try {
     await fetch(SERVER_URL + '/api/push/cancel-live', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ adminSecret: localStorage.getItem('kgcAdminToken') || 'churchradio2026' })
+      body: JSON.stringify({ adminSecret: window.__kgcAdminToken })
     });
   } catch {}
   if (isBroadcasting) { await stopBroadcast(); isBroadcasting = false; resetBroadcastUI(); }
@@ -1949,7 +1967,7 @@ function renderAdminMessage(msg) {
   delBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const socket = getSocket();
-    socket.emit('deleteMessage', { msgId: msg.id, adminSecret: (localStorage.getItem('kgcAdminToken') || 'churchradio2026') });
+    socket.emit('deleteMessage', { msgId: msg.id, adminSecret: window.__kgcAdminToken });
     msgEl.remove();
   });
 
@@ -2261,7 +2279,7 @@ async function sendLiveNotification(countdown) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        adminSecret: localStorage.getItem('kgcAdminToken') || 'churchradio2026',
+        adminSecret: window.__kgcAdminToken,
         title: countdown === 0 ? 'KIM Churches Radio — LIVE NOW' : 'KIM Churches Radio — Coming Up',
         message: body,
         countdown,
@@ -2428,7 +2446,7 @@ function showCategoryModal() {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-Secret': localStorage.getItem('kgcAdminToken') || 'churchradio2026'
+          'x-admin-token': window.__kgcAdminToken
         },
         body: JSON.stringify({ category: selectedCategory })
       });

@@ -14,6 +14,27 @@ const { startRecording, stopRecording } = require("./recorder");
 const mediasoupConfig = require("../config/mediasoup");
 
 const ADMIN_SECRET = process.env.ADMIN_SECRET || "";
+const TOKEN_SECRET = process.env.ADMIN_TOKEN_SECRET || "change_this_token_secret";
+const TOKEN_TTL_MS = 8 * 60 * 60 * 1000;
+const crypto = require("crypto");
+
+function verifyAdminToken(token) {
+  if (!token) return false;
+  const parts = token.split(".");
+  if (parts.length !== 2) return false;
+  try {
+    const payload = Buffer.from(parts[0], "base64").toString("utf-8");
+    const expectedSig = crypto.createHmac("sha256", TOKEN_SECRET).update(payload).digest("hex");
+    if (parts[1].length !== expectedSig.length) return false;
+    if (!crypto.timingSafeEqual(Buffer.from(parts[1]), Buffer.from(expectedSig))) return false;
+    const { ts } = JSON.parse(payload);
+    return (Date.now() - ts) < TOKEN_TTL_MS;
+  } catch { return false; }
+}
+
+function isAdmin(tokenOrSecret) {
+  return tokenOrSecret === ADMIN_SECRET || verifyAdminToken(tokenOrSecret);
+}
 
 module.exports = function setupSocket(io) {
   io.on("connection", (socket) => {
@@ -83,7 +104,7 @@ module.exports = function setupSocket(io) {
         });
         try {
           // Validate admin credentials
-          if (adminSecret !== ADMIN_SECRET) {
+          if (!isAdmin(adminSecret)) {
             return callback({ error: "Unauthorized" });
           }
 
@@ -247,7 +268,7 @@ module.exports = function setupSocket(io) {
 
     // ─── Admin: delete a message ──────────────────────────────────────────────
     socket.on("deleteMessage", ({ msgId, adminSecret }) => {
-      if (adminSecret !== ADMIN_SECRET) return;
+      if (!isAdmin(adminSecret)) return;
       broadcastState.deleteMessage(msgId);
       io.emit("messageDeleted", { msgId });
     });
@@ -256,7 +277,7 @@ module.exports = function setupSocket(io) {
     socket.on(
       "endBroadcast",
       async ({ adminSecret, sermonTitle }, callback) => {
-        if (adminSecret !== ADMIN_SECRET) {
+        if (!isAdmin(adminSecret)) {
           return callback?.({ error: "Unauthorized" });
         }
 
@@ -329,7 +350,7 @@ module.exports = function setupSocket(io) {
       "adminRespondToSpeaker",
       async ({ targetSocketId, action, adminSecret }, callback) => {
         try {
-          if (adminSecret !== ADMIN_SECRET) {
+          if (!isAdmin(adminSecret)) {
             return callback?.({ error: "Unauthorized" });
           }
 
@@ -431,7 +452,7 @@ module.exports = function setupSocket(io) {
     socket.on(
       "adminMuteSpeaker",
       async ({ targetSocketId, adminSecret }, callback) => {
-        if (adminSecret !== ADMIN_SECRET)
+        if (!isAdmin(adminSecret))
           return callback?.({ error: "Unauthorized" });
         try {
           const speaker =
@@ -459,7 +480,7 @@ module.exports = function setupSocket(io) {
       "adminRemoveSpeaker",
       async ({ targetSocketId, adminSecret }, callback) => {
         try {
-          if (adminSecret !== ADMIN_SECRET) {
+          if (!isAdmin(adminSecret)) {
             return callback?.({ error: "Unauthorized" });
           }
 
@@ -517,7 +538,7 @@ module.exports = function setupSocket(io) {
       "adminBanUser",
       async ({ targetSocketId, adminSecret }, callback) => {
         try {
-          if (adminSecret !== ADMIN_SECRET) {
+          if (!isAdmin(adminSecret)) {
             return callback?.({ error: "Unauthorized" });
           }
 
