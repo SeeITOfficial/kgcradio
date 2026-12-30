@@ -33,7 +33,7 @@ async function getLiveKitConfig() {
   return _lkConfigPromise;
 }
 
-async function fetchLiveKitToken(role, name) {
+async function fetchLiveKitToken(role, name, mode = "everyone") {
   const res = await fetch(`${SERVER_URL}/api/livekit/token`, {
     method: "POST",
     headers: {
@@ -44,7 +44,8 @@ async function fetchLiveKitToken(role, name) {
       identity: `${role}-${socket?.id || Date.now()}`,
       name: name || localStorage.getItem("kgcUserName") || "Listener",
       role,
-      adminSecret: ADMIN_SECRET,
+      mode,
+      adminSecret: window.__kgcAdminToken || ADMIN_SECRET,
       socketId: socket?.id,
     }),
   });
@@ -191,7 +192,66 @@ export async function startBroadcast(
 
       const { token, url } = await fetchLiveKitToken("broadcaster", broadcasterName || "Pastor Stephen Kimbowa");
       const room = new Room({ adaptiveStream: false, dynacast: false });
+      const adminGuestAudioEls = new Map();
+
+      const attachAdminGuestTrack = async (targetRoom, track, participant) => {
+        if (track.kind !== Track.Kind.Audio) return;
+        if (participant?.identity?.startsWith("broadcaster-")) return;
+        if (adminGuestAudioEls.has(track.sid)) return;
+        const el = document.createElement("audio");
+        el.id = `lkAdminGuest_${track.sid}`;
+        el.autoplay = true;
+        el.setAttribute("playsinline", "");
+        el.setAttribute("webkit-playsinline", "");
+        el.style.display = "none";
+        document.body.appendChild(el);
+        track.attach(el);
+        adminGuestAudioEls.set(track.sid, { track, el });
+        try {
+          await targetRoom.startAudio();
+          await el.play();
+        } catch (err) {
+          console.warn("[broadcast] Could not play guest speaker audio:", err.message);
+        }
+      };
+
+      const detachAdminGuestTrack = (track) => {
+        const entry = adminGuestAudioEls.get(track.sid);
+        if (!entry) return;
+        try { entry.track.detach(entry.el); } catch {}
+        try { entry.el.remove(); } catch {}
+        adminGuestAudioEls.delete(track.sid);
+      };
+
+      room.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
+        attachAdminGuestTrack(room, track, participant);
+      });
+      room.on(RoomEvent.TrackUnsubscribed, detachAdminGuestTrack);
+
       await room.connect(url, token);
+      try { await room.startAudio(); } catch {}
+
+      // Also join private solo room so Pastor hears "Allow Solo" guests privately
+      let soloRoom = null;
+      try {
+        const { token: soloToken, url: soloUrl } = await fetchLiveKitToken("solo-listener", broadcasterName || "Pastor Stephen Kimbowa", "solo");
+        soloRoom = new Room({ adaptiveStream: false, dynacast: false });
+        soloRoom.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
+          attachAdminGuestTrack(soloRoom, track, participant);
+        });
+        soloRoom.on(RoomEvent.TrackUnsubscribed, detachAdminGuestTrack);
+        await soloRoom.connect(soloUrl, soloToken);
+        try { await soloRoom.startAudio(); } catch {}
+        soloRoom.remoteParticipants.forEach((p) => {
+          p.trackPublications.forEach((pub) => {
+            if (pub.track && pub.kind === Track.Kind.Audio) {
+              attachAdminGuestTrack(soloRoom, pub.track, p);
+            }
+          });
+        });
+      } catch (soloErr) {
+        console.warn("[broadcast] Solo room listener failed:", soloErr.message);
+      }
 
       const audioTrack = await createLocalAudioTrack({
         echoCancellation: true,
@@ -225,7 +285,7 @@ export async function startBroadcast(
         broadcasterName: broadcasterName || "Pastor Stephen Kimbowa",
       });
 
-      broadcastState = { livekit: true, room, audioTrack, recorder, chunks, startedAt, broadcasterName, recordedBytes: 0 };
+      broadcastState = { livekit: true, room, soloRoom, adminGuestAudioEls, audioTrack, recorder, chunks, startedAt, broadcasterName, recordedBytes: 0 };
       if (recorder) {
         recorder.ondataavailable = (e) => {
           if (e.data?.size > 0) {
@@ -323,7 +383,7 @@ export async function stopBroadcast() {
   try {
     console.log("[broadcast] Stopping broadcast...");
     if (broadcastState.livekit) {
-      const { room, audioTrack, recorder, chunks, startedAt, broadcasterName } = broadcastState;
+      const { room, soloRoom, adminGuestAudioEls, audioTrack, recorder, chunks, startedAt, broadcasterName } = broadcastState;
 
       // Stop and upload browser recording to R2 if >= 3 seconds
       if (recorder && recorder.state !== "inactive") {
@@ -350,7 +410,12 @@ export async function stopBroadcast() {
         }).catch((e) => console.warn("[broadcast] Sermon upload failed:", e.message));
       }
 
+      adminGuestAudioEls?.forEach(({ track, el }) => {
+        try { track.detach(el); } catch {}
+        try { el.remove(); } catch {}
+      });
       try { audioTrack?.stop(); } catch {}
+      try { await soloRoom?.disconnect(); } catch {}
       try { await room?.disconnect(); } catch {}
       await emitWithAck("livekitEndBroadcast", { adminSecret: window.__kgcAdminToken || ADMIN_SECRET });
       broadcastState = null;
@@ -452,8 +517,10 @@ export async function startListening(audioElementSelector = "#audioPlayer") {
       const attachedTracks = new Map(); // track.sid -> { track, element }
       let primaryUsed = false;
 
-      const attachRemoteAudioTrack = async (track) => {
+      const attachRemoteAudioTrack = async (track, participant) => {
         if (track.kind !== Track.Kind.Audio) return;
+        // Never play our own speaker mic back to ourselves
+        if (participant?.identity && socket?.id && participant.identity === `speaker-${socket.id}`) return;
         if (attachedTracks.has(track.sid)) return;
 
         let targetEl = audioElement;
@@ -499,8 +566,8 @@ export async function startListening(audioElementSelector = "#audioPlayer") {
         }
       };
 
-      room.on(RoomEvent.TrackSubscribed, (track) => {
-        attachRemoteAudioTrack(track);
+      room.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
+        attachRemoteAudioTrack(track, participant);
       });
 
       room.on(RoomEvent.TrackUnsubscribed, (track) => {
@@ -530,7 +597,7 @@ export async function startListening(audioElementSelector = "#audioPlayer") {
       room.remoteParticipants.forEach((p) => {
         p.trackPublications.forEach((pub) => {
           if (pub.track && pub.kind === Track.Kind.Audio) {
-            attachRemoteAudioTrack(pub.track);
+            attachRemoteAudioTrack(pub.track, p);
           }
         });
       });
@@ -724,11 +791,11 @@ export async function cancelSpeakRequest() {
   }
 }
 
-export async function startSpeaking() {
+export async function startSpeaking(mode = "everyone") {
   try {
     const lk = await getLiveKitConfig();
     if (lk.enabled) {
-      const { token, url } = await fetchLiveKitToken("speaker");
+      const { token, url } = await fetchLiveKitToken("speaker", undefined, mode);
       const room = new Room();
       await room.connect(url, token);
       const audioTrack = await createLocalAudioTrack({
@@ -740,8 +807,8 @@ export async function startSpeaking() {
         audioPreset: { maxBitrate: 32000 },
         dtx: true,
       });
-      guestSpeakerState = { livekit: true, room, audioTrack };
-      console.log("[speaker] LiveKit guest speaking started");
+      guestSpeakerState = { livekit: true, room, audioTrack, mode };
+      console.log("[speaker] LiveKit guest speaking started in mode:", mode);
       return guestSpeakerState;
     }
 
@@ -1051,8 +1118,11 @@ export function setupBroadcastListeners(callbacks = {}) {
     onRemovedFromStage?.();
   });
 
-  socket.on("speakerMuted", () => {
+  socket.on("speakerMuted", async () => {
     console.log("[speaker] Speaker muted by admin");
+    if (guestSpeakerState?.audioTrack) {
+      try { await guestSpeakerState.audioTrack.mute(); } catch {}
+    }
     if (guestSpeakerState?.producer) {
       try {
         guestSpeakerState.producer.pause();
@@ -1061,8 +1131,11 @@ export function setupBroadcastListeners(callbacks = {}) {
     callbacks.onMuted?.();
   });
 
-  socket.on("speakerUnmuted", () => {
+  socket.on("speakerUnmuted", async () => {
     console.log("[speaker] Speaker unmuted by admin");
+    if (guestSpeakerState?.audioTrack) {
+      try { await guestSpeakerState.audioTrack.unmute(); } catch {}
+    }
     if (guestSpeakerState?.producer) {
       try {
         guestSpeakerState.producer.resume();
@@ -1100,3 +1173,4 @@ console.log("[main] KIM Churches Radio client initialized");
 window.getSocket = getSocket;
 window.__getListeningState = () => listeningState;
 window.__getBroadcastState = () => broadcastState;
+window.__getGuestSpeakerState = () => guestSpeakerState;

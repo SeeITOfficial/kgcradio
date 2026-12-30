@@ -716,6 +716,8 @@ function joinApp() {
       if (isListening || document.getElementById('audioPlayer')?.srcObject) {
         stopListening().catch(() => {});
       }
+      stopSpeaking().catch(() => {});
+      speakState = 'idle';
       isListening = false;
       const playIcon = document.getElementById('playIcon');
       if (playIcon) playIcon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
@@ -741,13 +743,13 @@ function joinApp() {
       btn.classList.add('speaking');
       btn.title = 'You are live ” tap to turn off mic';
       try {
-        await startSpeaking();
-        showToast('✅ You are LIVE! Everyone can hear you.' + (mode === 'solo' ? ' (Pastor only)' : ''), 5000);
+        await startSpeaking(mode);
+        showToast(mode === 'solo' ? '✅ You are LIVE (Pastor only)!' : '✅ You are LIVE! Everyone can hear you.', 5000);
       } catch (err) {
         console.error('[ui] Error starting speaking:', err.message);
         speakState = 'idle';
         btn.classList.remove('speaking');
-        showToast('Failed to start speaking');
+        showToast('Mic error: ' + err.message, 5000);
       }
     },
     onSpeakRejected: () => {
@@ -1013,7 +1015,7 @@ function addSpeakerRequestCard(socketId, name) {
     socket.emit('adminRespondToSpeaker', {
       targetSocketId: socketId,
       action: 'allow-everyone',
-      adminSecret: window.__kgcAdminToken,
+      adminSecret: window.__kgcAdminToken || sessionStorage.getItem('kgcAdminToken'),
     });
     card.remove();
     if (list.children.length === 0) panel.style.display = 'none';
@@ -1024,7 +1026,7 @@ function addSpeakerRequestCard(socketId, name) {
     socket.emit('adminRespondToSpeaker', {
       targetSocketId: socketId,
       action: 'allow-solo',
-      adminSecret: window.__kgcAdminToken,
+      adminSecret: window.__kgcAdminToken || sessionStorage.getItem('kgcAdminToken'),
     });
     card.remove();
     if (list.children.length === 0) panel.style.display = 'none';
@@ -1035,7 +1037,7 @@ function addSpeakerRequestCard(socketId, name) {
     socket.emit('adminRespondToSpeaker', {
       targetSocketId: socketId,
       action: 'reject',
-      adminSecret: window.__kgcAdminToken,
+      adminSecret: window.__kgcAdminToken || sessionStorage.getItem('kgcAdminToken'),
     });
     card.remove();
     if (list.children.length === 0) panel.style.display = 'none';
@@ -1680,13 +1682,18 @@ async function handleMicRequest() {
   const btn = document.getElementById('micRequestBtn');
   if (speakState === 'idle') {
     try {
+      // Pre-grant microphone permission on user gesture so mobile browsers allow speaking when approved
+      if (navigator.mediaDevices?.getUserMedia) {
+        const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+        s.getTracks().forEach(t => t.stop());
+      }
       await requestToSpeak();
       speakState = 'requested';
       btn.classList.add('requested');
-      btn.title = 'Request sent ” tap to cancel';
+      btn.title = 'Request sent — tap to cancel';
       showToast('🎤 Request sent to pastor...');
     } catch(err) {
-      showToast('Could not send request');
+      showToast(err.name === 'NotAllowedError' ? 'Please allow microphone access to speak' : 'Could not send request');
     }
   } else if (speakState === 'requested') {
     try {

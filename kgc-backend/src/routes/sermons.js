@@ -71,22 +71,29 @@ module.exports = async function sermonRoutes(fastify) {
       return reply.code(503).send({ error: 'LiveKit is not configured' })
     }
 
-    const { identity, name, role = 'listener', adminSecret, socketId } = req.body || {}
+    const { identity, name, role = 'listener', mode = 'everyone', adminSecret, socketId } = req.body || {}
     const tokenHeader = req.headers['x-admin-token']
     const isAdminValid =
       (tokenHeader && verifyToken(tokenHeader)) ||
       (adminSecret && (adminSecret === ADMIN_SECRET || verifyToken(adminSecret)))
 
-    if (role === 'broadcaster' && !isAdminValid) {
+    if ((role === 'broadcaster' || role === 'solo-listener') && !isAdminValid) {
       return reply.code(403).send({ error: 'Unauthorized broadcaster' })
     }
 
+    let approvedSpeakerMode = mode
     if (role === 'speaker') {
-      const approved = socketId && broadcastState.state.activeSpeakers.has(socketId)
-      if (!approved && !isAdminValid) {
+      const speaker = socketId && broadcastState.state.activeSpeakers.get(socketId)
+      if (!speaker && !isAdminValid) {
         return reply.code(403).send({ error: 'Not an approved speaker' })
       }
+      if (speaker?.mode) approvedSpeakerMode = speaker.mode
     }
+
+    const targetRoom =
+      role === 'solo-listener' || (role === 'speaker' && approvedSpeakerMode === 'solo')
+        ? 'kgc-solo'
+        : 'kgc-live'
 
     const canPublish = role === 'broadcaster' || role === 'speaker'
     const safeIdentity = (identity || `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 64)
@@ -98,13 +105,13 @@ module.exports = async function sermonRoutes(fastify) {
     })
     at.addGrant({
       roomJoin: true,
-      room: 'kgc-live',
+      room: targetRoom,
       canPublish,
       canSubscribe: true,
     })
 
     const token = await at.toJwt()
-    return { token, url: LIVEKIT_URL, room: 'kgc-live' }
+    return { token, url: LIVEKIT_URL, room: targetRoom }
   })
 
   // POST /api/sermons/upload — upload browser-recorded sermon directly to R2

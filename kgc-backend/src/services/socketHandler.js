@@ -493,7 +493,16 @@ module.exports = function setupSocket(io) {
         try {
           const speaker =
             broadcastState.state.activeSpeakers.get(targetSocketId);
-          if (!speaker?.producer)
+          if (!speaker)
+            return callback?.({ error: "Speaker not found" });
+
+          if (broadcastState.state.livekitMode && !speaker.producer) {
+            speaker.muted = !speaker.muted;
+            io.to(targetSocketId).emit(speaker.muted ? "speakerMuted" : "speakerUnmuted");
+            return callback?.({ success: true, muted: speaker.muted });
+          }
+
+          if (!speaker.producer)
             return callback?.({ error: "Speaker not found" });
 
           if (speaker.producer.paused) {
