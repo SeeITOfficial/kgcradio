@@ -589,7 +589,7 @@
 import { startBroadcast, stopBroadcast, startListening, stopListening, setupChatListeners, setupListenerUpdates, setupBroadcastListeners, getSocket, requestToSpeak, cancelSpeakRequest, startSpeaking, stopSpeaking, consumeGuestSpeaker, stopGuestConsumer } from './src/main.js';
 
 const isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.startsWith('192.168.');
-const SERVER_URL = window.__KGC_SERVER_URL ?? (isLocalDev ? '' : 'https://radio.gospelmentors.org');
+const SERVER_URL = window.__KGC_SERVER_URL ?? (isLocalDev ? '' : 'https://kgcradio.onrender.com');
 
 let userName = '';
 let isAdmin = false;

@@ -9,7 +9,7 @@ const isLocalDev =
     window.location.hostname.startsWith("192.168."));
 const SERVER_URL =
   window.__KGC_SERVER_URL ??
-  (isLocalDev ? "" : import.meta.env.VITE_SERVER_URL || "https://radio.gospelmentors.org");
+  (isLocalDev ? "" : import.meta.env.VITE_SERVER_URL || "https://kgcradio.onrender.com");
 const ADMIN_SECRET = import.meta.env.VITE_ADMIN_SECRET;
 if (!ADMIN_SECRET) {
   throw new Error("[KGC] VITE_ADMIN_SECRET is not set. Add it to .env.local and never hardcode it here.");
