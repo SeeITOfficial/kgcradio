@@ -1246,7 +1246,7 @@ async function loadArchive() {
       `;
 
       card.addEventListener('click', async (e) => {
-        if (e.target.classList.contains('sermon-btn')) return;
+        if (e.target.closest('.sermon-btn')) return;
         const ap = document.getElementById('audioPlayer');
 
         await stopListening().catch(() => {});
@@ -1311,16 +1311,21 @@ async function loadArchive() {
 
       const downloadBtn = card.querySelector('.sermon-download');
       downloadBtn.addEventListener('click', async (e) => {
+        e.preventDefault();
         e.stopPropagation();
         try {
           const encodedKey = btoa(sermon.key);
           const dlRes = await fetch(SERVER_URL + '/api/sermons/' + encodedKey + '/download');
           const { url } = await dlRes.json();
+          if (!url) throw new Error('No download URL');
           const a = document.createElement('a');
           a.href = url;
-          a.download = sermon.filename || sermon.title + '.opus';
-          a.target = '_blank';
+          a.download = sermon.filename || (sermon.title + '.opus');
+          a.style.display = 'none';
+          document.body.appendChild(a);
           a.click();
+          a.remove();
+          showToast('⬇️ Downloading sermon...');
         } catch (err) {
           showToast('Download failed');
         }
