@@ -1404,23 +1404,34 @@ async function loadArchive() {
         card.querySelector('div:last-child').appendChild(renameBtn);
       }
 
+      function getDownloadBaseName(s) {
+        const rawTitle = (s.title || '').trim();
+        const isGeneric = !rawTitle || /^live broadcast$/i.test(rawTitle) || /^sermon_\d{4}-/i.test(rawTitle);
+        let chosen = rawTitle;
+        if (isGeneric) {
+          const dt = new Date(s.uploadedAt || s.lastModified || Date.now());
+          const pad = (n) => String(n).padStart(2, '0');
+          chosen = `Live Broadcast - ${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}-${pad(dt.getMinutes())}`;
+        }
+        return chosen.replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Live Broadcast';
+      }
+
       const downloadBtn = card.querySelector('.sermon-download');
       downloadBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
         try {
           const encodedKey = btoa(sermon.key);
-          const dlRes = await fetch(SERVER_URL + '/api/sermons/' + encodedKey + '/download');
-          const { url } = await dlRes.json();
-          if (!url) throw new Error('No download URL');
+          const baseName = getDownloadBaseName(sermon);
+          const fileUrl = (SERVER_URL || window.location.origin) + '/api/sermons/' + encodedKey + '/file?name=' + encodeURIComponent(baseName);
           const a = document.createElement('a');
-          a.href = url;
-          a.download = sermon.filename || (sermon.title + '.opus');
+          a.href = fileUrl;
+          a.download = baseName + '.mp3';
           a.style.display = 'none';
           document.body.appendChild(a);
           a.click();
           a.remove();
-          showToast('⬇️ Downloading sermon...');
+          showToast('⬇️ Downloading ' + baseName + '.mp3');
         } catch (err) {
           showToast('Download failed');
         }
@@ -1437,9 +1448,10 @@ async function loadArchive() {
         e.preventDefault();
         e.stopPropagation();
         const encodedKey = btoa(sermon.key);
-        const audioUrl = (SERVER_URL || window.location.origin) + '/api/sermons/' + encodedKey + '/audio';
+        const baseName = getDownloadBaseName(sermon);
+        const audioUrl = (SERVER_URL || window.location.origin) + '/api/sermons/' + encodedKey + '/file?inline=1&name=' + encodeURIComponent(baseName);
         const appUrl = window.location.origin.startsWith('http') ? window.location.origin : 'https://radio.gospelmentors.org';
-        const safeTitle = sermon.title || 'Sermon';
+        const safeTitle = baseName;
         const shareMessage = `${safeTitle}\nListen to this sermon from Kingdom Gospel Church Lungujja:\n\nAudio: ${audioUrl}\nRadio App: ${appUrl}`;
 
         if (navigator.share) {
@@ -1465,10 +1477,7 @@ async function loadArchive() {
               const resp = await fetch(audioUrl);
               if (resp.ok) {
                 const blob = await resp.blob();
-                const ext = (sermon.filename || '').endsWith('.webm') ? '.webm' : '.opus';
-                const cleanName = safeTitle.replace(/[^a-zA-Z0-9 _-]/g, '').trim() || 'sermon';
-                const mime = blob.type || (ext === '.webm' ? 'audio/webm' : 'audio/ogg');
-                const candidate = new File([blob], `${cleanName}${ext}`, { type: mime });
+                const candidate = new File([blob], `${baseName}.mp3`, { type: 'audio/mpeg' });
                 if (navigator.canShare({ files: [candidate] })) {
                   audioFile = candidate;
                   sermon._cachedAudioFile = candidate;

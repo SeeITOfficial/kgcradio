@@ -9,6 +9,38 @@ const { AccessToken } = require('livekit-server-sdk')
 const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
+const { spawn } = require('child_process')
+const { pipeline } = require('stream')
+
+let ffmpegBinary = 'ffmpeg'
+try {
+  const staticPath = require('ffmpeg-static')
+  if (staticPath) ffmpegBinary = staticPath
+} catch {}
+
+function buildDownloadBaseName(key, metadata = {}, lastModified = null, queryName = '') {
+  const rawTitle = (queryName || metadata.title || '').trim()
+  const isGeneric = !rawTitle || /^live broadcast$/i.test(rawTitle) || /^sermon_\d{4}-/i.test(rawTitle)
+  let chosen = rawTitle
+  if (isGeneric) {
+    const dt = new Date(metadata.uploadedat || metadata.recordedat || lastModified || Date.now())
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Kampala',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(dt).reduce((acc, p) => { acc[p.type] = p.value; return acc }, {})
+    chosen = `Live Broadcast - ${fmt.year}-${fmt.month}-${fmt.day} ${fmt.hour}-${fmt.minute}`
+  }
+  return chosen
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120) || 'Live Broadcast'
+}
 
 const ADMIN_PIN = process.env.ADMIN_PIN || ''
 const ADMIN_SECRET = process.env.ADMIN_SECRET || 'dev_secret_change_me'
@@ -203,13 +235,80 @@ module.exports = async function sermonRoutes(fastify) {
     }
   })
 
-  // GET /api/sermons/:key/download — get presigned download URL
+  // GET /api/sermons/:encodedKey/file — download sermon with proper title/date name in best universal format (.mp3)
+  fastify.get('/sermons/:encodedKey/file', async (req, reply) => {
+    try {
+      const key = Buffer.from(req.params.encodedKey, 'base64').toString('utf-8')
+      const obj = await getSermonObject(key)
+      const baseName = buildDownloadBaseName(key, obj.Metadata, obj.LastModified, req.query?.name)
+      const inline = req.query?.inline === '1'
+      const disposition = inline ? 'inline' : 'attachment'
+
+      if (req.query?.format === 'original') {
+        const origExt = path.extname(key) || '.opus'
+        const fileName = `${baseName}${origExt}`
+        reply.header('Content-Type', obj.ContentType || (origExt === '.webm' ? 'audio/webm' : 'audio/ogg'))
+        reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`)
+        if (obj.ContentLength) reply.header('Content-Length', obj.ContentLength)
+        return reply.send(obj.Body)
+      }
+
+      const fileName = `${baseName}.mp3`
+      reply.header('Content-Type', 'audio/mpeg')
+      reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`)
+
+      const inputFormat = key.endsWith('.webm') ? 'webm' : 'ogg'
+      const ff = spawn(ffmpegBinary, [
+        '-loglevel', 'error',
+        '-f', inputFormat,
+        '-i', 'pipe:0',
+        '-vn',
+        '-c:a', 'libmp3lame',
+        '-b:a', '64k',
+        '-ac', '1',
+        '-ar', '44100',
+        '-f', 'mp3',
+        'pipe:1',
+      ])
+
+      ff.on('error', (err) => {
+        console.error('[download] FFmpeg spawn error:', err.message)
+      })
+      ff.stderr.on('data', (d) => {
+        const msg = d.toString().trim()
+        if (msg) console.warn('[download] ffmpeg:', msg)
+      })
+
+      pipeline(obj.Body, ff.stdin, (err) => {
+        if (err && err.code !== 'ERR_STREAM_PREMATURE_CLOSE' && err.code !== 'EPIPE') {
+          console.warn('[download] Input pipeline error:', err.message)
+        }
+        try { ff.stdin.end() } catch {}
+      })
+
+      req.raw.on('close', () => {
+        try { ff.kill('SIGKILL') } catch {}
+      })
+
+      return reply.send(ff.stdout)
+    } catch (err) {
+      reply.code(500).send({ error: err.message })
+    }
+  })
+
+  // GET /api/sermons/:key/download — get download URL with proper title/date & universal MP3 format
   // The key is base64-encoded to handle slashes in S3 keys
   fastify.get('/sermons/:encodedKey/download', async (req, reply) => {
     try {
-      const key = Buffer.from(req.params.encodedKey, 'base64').toString('utf-8')
-      const url = await getPresignedUrl(key, 3600)
-      return { url }
+      const encodedKey = req.params.encodedKey
+      const key = Buffer.from(encodedKey, 'base64').toString('utf-8')
+      const obj = await getSermonObject(key)
+      const baseName = buildDownloadBaseName(key, obj.Metadata, obj.LastModified, req.query?.name)
+      return {
+        url: `/api/sermons/${encodedKey}/file`,
+        filename: `${baseName}.mp3`,
+        originalUrl: await getPresignedUrl(key, 3600, `${baseName}${path.extname(key) || '.opus'}`),
+      }
     } catch (err) {
       reply.code(500).send({ error: err.message })
     }

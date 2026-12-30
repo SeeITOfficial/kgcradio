@@ -153,11 +153,12 @@ async function listSermons({ limit = 50, cursor = null } = {}) {
 // Get presigned download URL
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function getPresignedUrl(key, expiresIn = 3600) {
+async function getPresignedUrl(key, expiresIn = 3600, downloadFilename = null) {
+  const safeName = (downloadFilename || path.basename(key)).replace(/["\r\n]/g, "");
   const command = new GetObjectCommand({
     Bucket: BUCKET,
     Key: key,
-    ResponseContentDisposition: `attachment; filename="${path.basename(key)}"`,
+    ResponseContentDisposition: `attachment; filename="${safeName}"`,
   });
 
   return getSignedUrl(s3, command, { expiresIn });
