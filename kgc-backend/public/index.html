@@ -1,0 +1,557 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- #region -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#A84CA2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KIM Radio">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="Kingdom Intergenerational Mentors Churches live broadcast and sermon archive">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="icon" href="/icon-192.png" type="image/png">
+<style>
+  
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:wght@300;400;500;600&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --gold:#A84CA2;--gold-light:#BD5FB7;--gold-dim:#7E3579;--church-yellow:#F2D21B;
+    --dark:#FFFFFF;--dark2:#FAF6FA;--dark3:#F4ECF4;--dark4:#EADCEB;
+    --cream:#160C16;--cream2:#2D1B2E;--cream3:#6E556F;
+    --red-live:#DC2626;--green:#16A34A;
+    --font-display:'Playfair Display',serif;
+    --font-body:'DM Sans',sans-serif;
+    --safe-top:0;--safe-bottom:0;--safe-left:0;--safe-right:0;
+  }
+  @supports (padding: max(0px)) {
+    :root{
+      --safe-top:max(0,env(safe-area-inset-top));
+      --safe-bottom:max(0,env(safe-area-inset-bottom));
+      --safe-left:max(0,env(safe-area-inset-left));
+      --safe-right:max(0,env(safe-area-inset-right));
+    }
+  }
+  html{width:100%;height:100%;margin:0;padding:0}
+  body{background:var(--dark);color:var(--cream);font-family:var(--font-body);margin:0;padding:0;height:100%;width:100%;overflow:hidden}
+  .app-shell{width:100%;height:100%;background:var(--dark);overflow:hidden;position:relative;border:none;box-shadow:none;display:flex;flex-direction:column;border-radius:0}
+  .status-bar{display:flex;justify-content:space-between;align-items:center;padding:calc(8px + var(--safe-top)) 16px 6px;font-size:12px;font-weight:500;color:var(--cream3);letter-spacing:0.02em;min-height:40px}
+  .status-icons{display:flex;gap:6px;align-items:center}
+  .signal-bars{display:flex;gap:2px;align-items:flex-end}
+  .signal-bars span{background:var(--cream3);border-radius:1px;width:3px}
+  .signal-bars span:nth-child(1){height:4px}
+  .signal-bars span:nth-child(2){height:7px}
+  .signal-bars span:nth-child(3){height:10px}
+  .signal-bars span:nth-child(4){height:13px;opacity:0.35}
+  .tabs{display:flex;border-bottom:1px solid rgba(109,40,217,0.12);padding:0 0;background:var(--dark);flex-shrink:0;overflow-x:auto;overflow-y:hidden}
+  .tab{flex:1;padding:12px 18px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-align:center;cursor:pointer;color:var(--cream3);text-transform:uppercase;border-bottom:3px solid transparent;transition:all 0.3s;position:relative;white-space:nowrap;height:62px;display:flex;align-items:center;justify-content:center}
+  .tab.active{color:var(--gold);border-bottom-color:var(--gold)}
+  .view{display:none;flex-direction:column;flex:1 1 0;overflow-y:auto;overflow-x:hidden;min-height:0;width:100%;padding-bottom:8px}
+  .view.active{display:flex}
+  /* LIVE VIEW */
+  .live-header{background:linear-gradient(155deg,#160C16 0%,#6E2B6B 55%,#A84CA2 100%);padding:calc(20px + var(--safe-top)) 16px 10px 16px;border-bottom:2px solid var(--church-yellow);flex-shrink:0;color:#FFFFFF}
+  .live-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.35);border-radius:20px;padding:5px 14px;font-size:11px;font-weight:700;color:#FFFFFF;letter-spacing:0.12em;text-transform:uppercase;margin:0}
+  .live-badge .dot{width:7px;height:7px;background:#EF4444;border-radius:50%;animation:pulse 1.5s infinite;box-shadow:0 0 8px rgba(239,68,68,0.8)}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.5;transform:scale(0.7)}}
+  .church-name{font-family:var(--font-display);font-size:28px;color:#FFFFFF;margin:6px 0 2px;line-height:1.05;font-weight:700}
+  .church-sub{font-size:12px;color:rgba(255,255,255,0.82);letter-spacing:0.08em;text-transform:uppercase;margin:0 0 8px;font-weight:500}
+  .waveform-area{position:relative;height:36px;overflow:hidden;margin:0;padding:0;margin-top:6px;flex-shrink:0}
+  .waveform-area canvas{width:100%;height:100%;display:block}
+  .now-playing{padding:10px 16px 8px;flex-shrink:0}
+  .np-label{font-size:11px;color:var(--gold);letter-spacing:0.12em;text-transform:uppercase;margin-bottom:2px;font-weight:700;font-variant:small-caps}
+  .np-title{font-family:var(--font-display);font-size:18px;color:var(--cream);line-height:1.15;margin-bottom:1px;font-weight:600}
+  .np-meta{font-size:13px;color:var(--gold);line-height:1.3}
+  .time-row{display:flex;justify-content:space-between;font-size:11px;color:var(--cream3);padding:0 16px;margin-bottom:4px}
+  .progress-track{height:3px;background:rgba(109,40,217,0.12);margin:0 16px;border-radius:2px;overflow:visible;position:relative}
+  .progress-fill{height:100%;background:var(--gold);border-radius:2px;width:35%}
+  .progress-dot{width:10px;height:10px;background:var(--gold);border-radius:50%;position:absolute;right:65%;top:-3.5px;border:2px solid var(--dark)}
+  .controls{display:flex;justify-content:center;align-items:center;gap:20px;padding:14px 16px 10px;flex-shrink:0}
+  .ctrl-btn{background:none;border:none;cursor:pointer;color:var(--cream3);display:flex;align-items:center;justify-content:center;transition:color 0.2s;min-height:44px;min-width:44px}
+  .ctrl-btn:hover{color:var(--gold)}
+  .ctrl-btn svg{width:22px;height:22px}
+  .play-btn{width:64px;height:64px;border-radius:50%;background:var(--gold);border:2px solid var(--church-yellow);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 0.15s,background 0.2s;box-shadow:0 6px 20px rgba(168,76,162,0.35);min-height:64px;min-width:64px}
+  .play-btn:hover{background:var(--gold-light);transform:scale(1.05)}
+  .play-btn:active{transform:scale(0.98)}
+  .play-btn svg{width:22px;height:22px;fill:var(--dark);margin-left:3px}
+  .listeners-strip{display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid rgba(109,40,217,0.08);flex-shrink:0;min-height:44px}
+  .listener-avatars{display:flex;align-items:center}
+  .av{width:32px;height:32px;border-radius:50%;border:2px solid var(--dark);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;margin-right:-8px;background:var(--dark4);color:var(--gold);min-height:32px;min-width:32px}
+  .av:nth-child(1){background:#EDE9FE;color:#5B21B6}
+  .av:nth-child(2){background:#DDD6FE;color:#4C1D95}
+  .av:nth-child(3){background:#F3E8FF;color:#6B21A8}
+  .av.more{background:var(--dark4);color:var(--cream2);font-size:9px;margin-right:0}
+  .listener-count{font-size:13px;color:var(--cream3);margin-left:12px;white-space:nowrap}
+  .listener-count span{color:var(--cream);font-weight:600}
+  /* CHAT */
+  .chat-section{flex:1;overflow:hidden;display:flex;flex-direction:column;background:var(--dark);border-top:1px solid rgba(255,255,255,0.02);min-height:0}
+  .chat-header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px 8px;flex-shrink:0;min-height:44px}
+  .chat-label{font-size:11px;color:var(--gold);letter-spacing:0.12em;text-transform:uppercase;font-weight:700}
+  .chat-count{font-size:11px;color:var(--cream3)}
+  .messages{flex:1;overflow-y:auto;padding:8px 16px;display:flex;flex-direction:column;gap:10px;min-height:0}
+  .messages::-webkit-scrollbar{width:3px}
+  .messages::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.2);border-radius:2px}
+  .msg{display:flex;gap:8px;align-items:flex-start}
+  .msg-av{width:32px;height:32px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;min-height:32px;min-width:32px}
+  .msg-content{flex:1;min-width:0}
+  .msg-name{font-size:12px;color:var(--gold);font-weight:700;margin-bottom:2px}
+  .msg-text{font-size:13px;color:var(--cream2);line-height:1.3;word-wrap:break-word;overflow-wrap:break-word}
+  .msg-time{font-size:10px;color:var(--cream3);opacity:0.5;margin-top:2px}
+  .join-note{font-size:11px;color:var(--cream3);text-align:center;padding:4px 0;opacity:0.7;font-style:italic}
+  .chat-input-row{display:flex;gap:6px;padding:10px 16px;border-top:1px solid rgba(255,255,255,0.02);margin-top:auto;flex-shrink:0;align-items:center;min-height:56px}
+  .chat-input{flex:1;background:var(--dark3);border:1px solid rgba(255,255,255,0.06);border-radius:20px;padding:10px 14px;font-size:14px;color:var(--cream);font-family:var(--font-body);outline:none;min-height:44px}
+  .chat-input::placeholder{color:var(--cream3)}
+  .send-btn{width:44px;height:44px;border-radius:50%;background:var(--gold);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all 0.2s;box-shadow:0 2px 8px rgba(201,168,76,0.15);min-width:44px;min-height:44px}
+  .send-btn:active{transform:scale(0.95)}
+  .send-btn svg{width:16px;height:16px;fill:var(--dark)}
+  /* ARCHIVE VIEW */
+  .archive-header{padding:12px 16px 10px;flex-shrink:0}
+  .arch-title{font-family:var(--font-display);font-size:24px;color:var(--cream);margin-bottom:1px;font-weight:600}
+  .arch-sub{font-size:13px;color:var(--cream3)}
+  .search-bar{margin:0 16px 10px;background:var(--dark3);border:1px solid rgba(255,255,255,0.05);border-radius:10px;padding:11px 14px;font-size:14px;color:var(--cream);font-family:var(--font-body);outline:none;width:calc(100% - 32px);flex-shrink:0;min-height:44px;box-sizing:border-box}
+  .search-bar::placeholder{color:var(--cream3)}
+  .filter-chips{display:flex;gap:8px;padding:0 16px 10px;overflow-x:auto;flex-shrink:0}
+  .filter-chips::-webkit-scrollbar{display:none}
+  .chip{padding:8px 12px;border-radius:20px;font-size:12px;font-weight:700;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;border:1px solid rgba(255,255,255,0.07);color:var(--cream3);background:none;transition:all 0.2s;min-height:44px;display:flex;align-items:center}
+  .chip.active{background:rgba(201,168,76,0.2);border-color:var(--gold);color:var(--gold);font-weight:700}
+  .sermon-list{padding:0 16px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1;min-height:0}
+  .sermon-list::-webkit-scrollbar{width:3px}
+  .sermon-list::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.15);border-radius:2px}
+  .sermon-card{background:var(--dark3);border-radius:10px;padding:12px;border:1px solid rgba(255,255,255,0.04);cursor:pointer;transition:all 0.2s;min-height:60px;display:flex;flex-direction:column}
+  .sermon-card:hover{border-color:rgba(201,168,76,0.12);background:rgba(201,168,76,0.02)}
+  .sc-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;gap:10px;min-height:44px;align-items:center;flex-wrap:wrap}
+  .sc-title{font-family:var(--font-display);font-size:15px;color:var(--cream);line-height:1.2;flex:1;font-weight:700;word-wrap:break-word;overflow-wrap:break-word;min-width:0}
+  .sc-dur{font-size:11px;color:var(--cream3);white-space:nowrap;flex-shrink:0;min-width:max-content}
+  .sc-meta{display:flex;align-items:center;gap:8px;font-size:11px;justify-content:space-between;width:100%;flex-wrap:wrap}
+  .sc-date{color:var(--cream3)}
+  .sc-actions{display:flex;gap:6px;margin-left:auto;flex-shrink:0}
+  .sc-btn{width:40px;height:40px;border-radius:6px;border:1px solid rgba(255,255,255,0.05);background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--cream3);transition:all 0.15s;min-width:40px;min-height:40px}
+  .sc-btn:active{transform:scale(0.95)}
+  .sc-btn:hover{border-color:rgba(201,168,76,0.15);color:var(--gold);background:rgba(201,168,76,0.04)}
+  .sc-btn svg{width:14px;height:14px;fill:currentColor}
+  .sc-playing{display:flex;gap:1.5px;align-items:flex-end;height:12px}
+  .sc-playing span{background:var(--gold);border-radius:1px;width:2px;animation:eq 0.8s infinite ease-in-out}
+  .sc-playing span:nth-child(1){height:6px;animation-delay:0s}
+  .sc-playing span:nth-child(2){height:12px;animation-delay:0.2s}
+  .sc-playing span:nth-child(3){height:8px;animation-delay:0.4s}
+  @keyframes eq{0%,100%{transform:scaleY(1)}50%{transform:scaleY(0.4)}}
+  /* ADMIN VIEW */
+  .admin-view{padding:12px 16px 16px;display:flex;flex-direction:column;height:100%;overflow-y:auto}
+  .admin-title{font-family:var(--font-display);font-size:24px;color:var(--cream);margin-bottom:1px;font-weight:600}
+  .admin-sub{font-size:13px;color:var(--cream3);margin-bottom:14px}
+  .go-live-card{background:var(--dark3);border-radius:16px;padding:20px;border:1px solid rgba(255,255,255,0.04);margin-bottom:14px}
+  .gl-status{display:flex;align-items:center;gap:8px;margin-bottom:16px;min-height:44px}
+  .gl-dot{width:8px;height:8px;border-radius:50%;background:var(--cream3);flex-shrink:0}
+  .gl-dot.live{background:var(--red-live);animation:pulse 1.5s infinite}
+  .gl-label{font-size:13px;font-weight:500;color:var(--cream3);text-transform:uppercase;letter-spacing:0.08em}
+  .gl-label.live{color:var(--red-live)}
+  .gl-preview{background:var(--dark4);border-radius:12px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:16px;border:1px solid rgba(255,255,255,0.03)}
+  .mic-icon{width:44px;height:44px;background:rgba(201,168,76,0.1);border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:3px;min-height:44px;min-width:44px}
+  .mic-icon svg{width:20px;height:20px;fill:var(--gold)}
+  .preview-label{font-size:13px;color:var(--cream3)}
+  .audio-viz{display:flex;gap:2px;align-items:center;height:20px;margin-top:4px}
+  .audio-viz span{background:rgba(201,168,76,0.3);border-radius:1px;width:3px;height:5px}
+  .big-live-btn{width:100%;padding:16px;border-radius:10px;background:var(--gold);border:none;cursor:pointer;font-family:var(--font-body);font-size:16px;font-weight:600;color:var(--dark);letter-spacing:0.06em;text-transform:uppercase;transition:all 0.2s;min-height:44px}
+  .big-live-btn:hover{background:var(--gold-light);transform:scale(1.01)}
+  .big-live-btn:active{transform:scale(0.98)}
+  .big-live-btn.live{background:var(--red-live);color:#fff;animation:subtle-glow 2s infinite}
+  @keyframes subtle-glow{0%,100%{box-shadow:0 0 20px rgba(224,48,48,0.2)}50%{box-shadow:0 0 32px rgba(224,48,48,0.4)}}
+  .admin-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .stat-card{background:var(--dark3);border-radius:10px;padding:14px;border:1px solid rgba(255,255,255,0.04);min-height:60px;display:flex;flex-direction:column;justify-content:center}
+  .stat-val{font-size:24px;font-weight:700;color:var(--cream);font-family:var(--font-display);line-height:1}
+  .stat-label{font-size:11px;color:var(--cream3);margin-top:6px;letter-spacing:0.05em;text-transform:uppercase}
+  .admin-messages{margin-top:14px;background:var(--dark3);border-radius:12px;padding:12px;border:1px solid rgba(255,255,255,0.04)}
+  .admin-msg-header{display:flex;justify-content:space-between;margin-bottom:10px;align-items:center;min-height:44px}
+  .admin-msg-title{font-size:12px;color:var(--gold);letter-spacing:0.1em;text-transform:uppercase;font-weight:600}
+  .admin-msgs{display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto}
+  .admin-msgs::-webkit-scrollbar{width:2px}
+  .admin-msgs::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.15)}
+  .am{display:flex;flex-direction:column;gap:4px;min-height:40px}
+  .am-name{font-size:12px;color:var(--gold);font-weight:600}
+  .am-text{font-size:12px;color:var(--cream2)}
+  .am-del{font-size:11px;color:var(--cream3);cursor:pointer;padding:6px 10px;border-radius:4px;border:1px solid rgba(255,255,255,0.06);background:none;transition:all 0.15s;min-height:40px;min-width:40px}
+  .am-del:active{transform:scale(0.95)}
+  .am-del:hover{border-color:rgba(255,255,255,0.12);color:var(--cream)}
+  /* NAME PROMPT */
+  .name-prompt{position:absolute;inset:0;background:linear-gradient(180deg,#FFFFFF 0%,#F5F0FF 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;z-index:10;border-radius:0;box-sizing:border-box;width:100%}
+  .np-logo{font-family:var(--font-display);font-size:34px;color:var(--gold);text-align:center;margin-bottom:16px;line-height:1.2;font-weight:700}
+  .np-body{font-size:15px;color:var(--cream3);text-align:center;margin-bottom:32px;line-height:1.6}
+  .np-input{width:100%;background:var(--dark);border:1.5px solid rgba(109,40,217,0.22);border-radius:10px;padding:14px 16px;font-size:16px;color:var(--cream);font-family:var(--font-body);outline:none;margin-bottom:14px;text-align:center;min-height:44px;box-sizing:border-box;box-shadow:0 2px 8px rgba(109,40,217,0.06)}
+  .np-input::placeholder{color:var(--cream3)}
+  .np-btn{width:100%;padding:14px;background:var(--gold);border:none;border-radius:10px;font-family:var(--font-body);font-size:16px;font-weight:600;color:var(--dark);cursor:pointer;text-transform:uppercase;letter-spacing:0.1em;transition:all 0.2s;min-height:44px;box-sizing:border-box;box-shadow:0 6px 18px rgba(109,40,217,0.25)}
+  .np-btn:active{transform:scale(0.98)}
+  .np-footer{font-size:13px;color:var(--cream3);margin-top:16px}
+  .np-admin-link{color:var(--gold);cursor:pointer;text-decoration:underline}
+  /* ADMIN LOGIN MODAL */
+  .admin-login-modal{position:absolute;inset:0;background:rgba(255,255,255,0.98);display:none;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;z-index:11;border-radius:0;box-sizing:border-box;width:100%}
+  .admin-login-modal.active{display:flex}
+  .alm-title{font-family:var(--font-display);font-size:32px;color:var(--gold);text-align:center;margin-bottom:14px;font-weight:700}
+  .alm-input{width:100%;background:var(--dark3);border:1px solid rgba(201,168,76,0.15);border-radius:10px;padding:14px 16px;font-size:16px;color:var(--cream);font-family:var(--font-body);outline:none;margin-bottom:14px;text-align:center;min-height:44px;box-sizing:border-box}
+  .alm-input::placeholder{color:var(--cream3)}
+  .alm-btn{width:100%;padding:14px;background:var(--gold);border:none;border-radius:10px;font-family:var(--font-body);font-size:16px;font-weight:600;color:var(--dark);cursor:pointer;text-transform:uppercase;letter-spacing:0.1em;transition:all 0.2s;min-height:44px;box-sizing:border-box}
+  .alm-btn:active{transform:scale(0.98)}
+  .alm-error{font-size:14px;color:#E03030;text-align:center;margin-bottom:14px;height:20px}
+  .alm-close{font-size:20px;color:var(--cream3);cursor:pointer;position:absolute;top:20px;right:20px;min-height:44px;min-width:44px;display:flex;align-items:center;justify-content:center}
+  /* SUNDAY VIEW */
+  .sunday-view{padding:12px 16px 16px;display:flex;flex-direction:column;height:100%;overflow-y:auto}
+  .sun-title{font-family:var(--font-display);font-size:24px;color:var(--cream);margin-bottom:1px;font-weight:600}
+  .sun-sub{font-size:13px;color:var(--cream3);margin-bottom:14px}
+  .yt-embed{background:var(--dark3);border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,0.04);margin-bottom:14px;cursor:pointer;transition:all 0.2s;flex-shrink:0;min-height:140px}
+  .yt-embed:hover{border-color:rgba(201,168,76,0.12);background:rgba(201,168,76,0.02)}
+  .yt-thumb{width:100%;height:140px;background:var(--dark4);display:flex;align-items:center;justify-content:center;position:relative;flex-shrink:0}
+  .yt-play{width:48px;height:48px;background:rgba(224,48,48,0.85);border-radius:50%;display:flex;align-items:center;justify-content:center;transition:all 0.2s;box-shadow:0 2px 8px rgba(224,48,48,0.2);min-height:48px;min-width:48px}
+  .yt-play:hover{background:rgba(224,48,48,0.95);transform:scale(1.05)}
+  .yt-play:active{transform:scale(0.95)}
+  .yt-play svg{width:18px;height:18px;fill:#fff;margin-left:2px}
+  .yt-info{padding:12px 12px}
+  .yt-title{font-size:14px;color:var(--cream);font-weight:700;margin-bottom:2px}
+  .yt-meta{font-size:12px;color:var(--cream3)}
+  .yt-live-badge{position:absolute;top:10px;left:10px;background:var(--red-live);color:#fff;font-size:11px;font-weight:600;padding:4px 10px;border-radius:4px;letter-spacing:0.1em}
+  .social-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto;flex-shrink:0}
+  .social-card{background:var(--dark3);border-radius:10px;padding:14px;border:1px solid rgba(255,255,255,0.04);cursor:pointer;transition:all 0.2s;min-height:100px;min-width:0}
+  .social-card:hover{border-color:rgba(255,255,255,0.08);background:rgba(255,255,255,0.01)}
+  .social-card:active{transform:scale(0.98)}
+  .sc-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:8px;transition:all 0.2s}
+  .sc-icon.yt{background:rgba(224,48,48,0.12)}
+  .sc-icon.fb{background:rgba(24,119,242,0.12)}
+  .sc-sname{font-size:14px;color:var(--cream);font-weight:700;margin-bottom:2px}
+  .sc-sdesc{font-size:12px;color:var(--cream3)}
+  .sc-arrow{font-size:10px;color:var(--cream3);margin-top:6px;opacity:0.6}
+  /* NAV */
+  .bottom-nav{display:flex;border-top:1px solid rgba(109,40,217,0.12);padding:8px 0 calc(16px + var(--safe-bottom));background:var(--dark);position:relative;z-index:100;padding-left:var(--safe-left);padding-right:var(--safe-right);flex-shrink:0;width:100%;box-shadow:0 -2px 12px rgba(109,40,217,0.05)}
+  .nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;padding:4px;transition:all 0.2s;min-height:60px;min-width:44px}
+  .nav-item:active{transform:scale(0.95)}
+  .nav-icon{width:24px;height:24px;fill:var(--cream3);transition:all 0.25s}
+  .nav-icon.active{fill:var(--gold)}
+  .nav-label{font-size:10px;color:var(--cream3);letter-spacing:0.06em;transition:all 0.25s;font-weight:600;text-transform:uppercase}
+  .nav-item.active .nav-label{color:var(--gold);font-weight:700}
+  .live-ring{position:absolute;top:6px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--red-live);animation:pulse 1.5s infinite}
+  /* RESPONSIVE MOBILE LAYOUTS */
+  @media(max-width:360px){
+    .app-shell{font-size:14px}
+    .church-name{font-size:24px}
+    .np-title{font-size:16px}
+    .arch-title,.sun-title,.admin-title{font-size:20px}
+    .sc-title{font-size:14px}
+    .play-btn{width:60px;height:60px;min-width:60px;min-height:60px}
+    .live-header{padding:12px 12px 8px}
+    .chat-input-row{gap:4px;padding:8px 12px}
+    .search-bar{margin:0 12px 10px;width:calc(100% - 24px)}
+    .sermon-list{padding:0 12px}
+    .listeners-strip,.controls,.now-playing{padding-left:12px;padding-right:12px}
+  }
+  @media(max-width:480px) and (min-width:361px){
+    .app-shell{font-size:14px}
+    .live-header{padding:12px 12px 8px}
+    .church-name{font-size:26px}
+    .chat-input-row{gap:4px;padding:9px 12px}
+    .search-bar{margin:0 12px 10px;width:calc(100% - 24px)}
+    .sermon-list{padding:0 12px}
+    .listeners-strip,.controls,.now-playing{padding-left:12px;padding-right:12px}
+  }
+  @media(min-width:481px){
+    .app-shell{max-width:480px;margin:0 auto}
+  }
+  @media(min-width:768px){
+    .app-shell{max-width:480px;margin:0 auto}
+  }
+  /* MIC REQUEST BUTTON */
+  #micRequestBtn{transition:all 0.3s}
+  #micRequestBtn.requested{animation:pulse-btn 1.5s infinite;background:var(--red-live)!important}
+  #micRequestBtn.speaking{background:var(--green)!important}
+  #micRequestBtn.speaking svg path:first-child{animation:mic-wiggle 0.4s ease-in-out infinite}
+  @keyframes mic-wiggle{0%,100%{d:path("M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z")}50%{d:path("M11 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z")}}
+  @keyframes pulse-btn{0%,100%{box-shadow:0 0 0 0 rgba(224,48,48,0.7)}50%{box-shadow:0 0 0 6px rgba(224,48,48,0)}}
+  @keyframes slideUp{from{opacity:0;transform:translateX(-50%) translateY(20px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+  /* CATEGORY MODAL */
+  #categoryModal{position:fixed;inset:0;background:rgba(0,0,0,0.8);display:none;align-items:center;justify-content:center;z-index:1000}
+  #categoryModal.active{display:flex}
+  #categoryModal .category-card{background:var(--dark3);border-radius:16px;padding:24px;max-width:320px;width:90%;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,0.6)}
+  #categoryModal .cat-title{font-family:var(--font-display);font-size:20px;font-weight:700;color:var(--cream);margin-bottom:8px;text-align:center}
+  #categoryModal .cat-text{font-size:14px;color:var(--cream3);text-align:center;margin-bottom:20px;line-height:1.5}
+  #categoryModal .cat-chips{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px;max-height:200px;overflow-y:auto}
+  #categoryModal .cat-chips::-webkit-scrollbar{width:3px}
+  #categoryModal .cat-chips::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.2);border-radius:2px}
+  #categoryModal .cat-chip{padding:10px 12px;border-radius:10px;font-size:12px;font-weight:600;border:1px solid rgba(201,168,76,0.2);background:rgba(255,255,255,0.03);color:var(--cream3);cursor:pointer;transition:all 0.2s;white-space:nowrap;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center}
+  #categoryModal .cat-chip:hover{border-color:rgba(201,168,76,0.4);background:rgba(201,168,76,0.08)}
+  #categoryModal .cat-chip.selected{background:rgba(201,168,76,0.25);border-color:var(--gold);color:var(--gold);font-weight:700}
+  #categoryModal .cat-input-row{display:flex;gap:6px;margin-bottom:16px;align-items:stretch}
+  #categoryModal .cat-input{flex:1;background:var(--dark4);border:1px solid rgba(201,168,76,0.2);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--cream);font-family:var(--font-body);outline:none;min-height:44px;box-sizing:border-box}
+  #categoryModal .cat-input::placeholder{color:var(--cream3)}
+  #categoryModal .cat-add-btn{background:rgba(201,168,76,0.15);border:1px solid rgba(201,168,76,0.3);border-radius:8px;padding:10px 14px;color:var(--gold);cursor:pointer;font-size:12px;font-weight:600;font-family:var(--font-body);transition:all 0.2s;white-space:nowrap;min-height:44px}
+  #categoryModal .cat-add-btn:hover{background:rgba(201,168,76,0.25)}
+  #categoryModal .cat-buttons{display:flex;gap:10px;justify-content:flex-end}
+  #categoryModal .cat-skip-btn{background:none;border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:10px 20px;color:var(--cream3);cursor:pointer;font-size:13px;font-weight:600;font-family:var(--font-body);transition:all 0.2s;min-height:44px}
+  #categoryModal .cat-skip-btn:hover{border-color:rgba(255,255,255,0.4);color:var(--cream)}
+  #categoryModal .cat-save-btn{background:var(--gold);border:none;border-radius:8px;padding:10px 20px;color:var(--dark);cursor:pointer;font-size:13px;font-weight:600;font-family:var(--font-body);transition:all 0.2s;min-height:44px}
+  #categoryModal .cat-save-btn:hover{background:var(--gold-light)}
+  #categoryModal .cat-save-btn:disabled{background:var(--cream3);cursor:not-allowed}
+  #mainContent{flex:1 1 0 !important;min-height:0}
+</style>
+  <script type="module" crossorigin src="/assets/index-SNsi8HWP.js"></script>
+</head>
+
+<body>
+<div class="app-shell" id="app">
+
+  <audio id="audioPlayer" playsinline webkit-playsinline crossorigin="anonymous" style="display:none"></audio>
+
+  <div class="name-prompt" id="namePrompt">
+    <div id="userLoginPanel">
+      <img src="/church-logo.jpg" alt="Kingdom Gospel Church Lungujja" style="width:96px;height:96px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 14px;border:2px solid #F2D21B;box-shadow:0 6px 20px rgba(168,76,162,0.28)">
+      <div class="np-logo">Kingdom Intergenerational<br>Mentors Churches</div>
+      <div class="np-body">Welcome. Enter your name to<br>join the live broadcast.</div>
+      <input class="np-input" id="nameInput" placeholder="Your name" />
+      <button class="np-btn" onclick="joinApp()">Join Broadcast</button>
+      <p style="margin-top:16px;font-size:12px;color:var(--cream3);cursor:pointer;text-decoration:underline" onclick="showAdminLogin()">Admin?</p>
+    </div>
+    <div id="adminLoginPanel" style="display:none;width:100%">
+      <div class="np-logo">Kingdom Intergenerational<br>Mentors Churches</div>
+      <div style="font-size:13px;color:var(--gold);text-align:center;margin-bottom:18px">Admin Login</div>
+      <input class="np-input" id="adminPasswordInput" type="password" placeholder="Enter 6-digit PIN" maxlength="6" inputmode="numeric" pattern="[0-9]*" />
+      <button class="np-btn" onclick="tryAdminLogin()">Login as Admin</button>
+      <p id="adminLoginError" style="color:#E03030;font-size:12px;margin-top:8px;display:none;text-align:center">Incorrect password</p>
+      <p style="font-size:12px;color:var(--cream3);cursor:pointer;text-decoration:underline;margin-top:8px;text-align:center" onclick="hideAdminLogin()">Cancel</p>
+    </div>
+  </div>
+
+  <div id="mainContent" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden">
+    <div class="tabs">
+      <div class="tab active" id="tab-live" onclick="switchTab('live',this)">Live</div>
+      <div class="tab" id="tab-archive" onclick="switchTab('archive',this)">Archive</div>
+      <div class="tab" id="tab-sunday" onclick="switchTab('sunday',this)">Sunday</div>
+      <div class="tab" id="tab-admin" style="display:none" onclick="switchTab('admin',this)">Admin</div>
+    </div>
+
+    <!-- LIVE VIEW -->
+    <div class="view active" id="view-live" style="flex:1 1 0;overflow-y:auto">
+      <div class="live-header">
+        <div class="live-badge" id="liveBadge" style="display:none"><span class="dot"></span>On Air</div>
+        <div class="church-name">Kingdom Intergenerational<br>Mentors Churches</div>
+        <div class="church-sub">Lungujja · Daily Broadcast</div>
+        <div class="waveform-area">
+          <canvas id="waveCanvas" width="100" height="36"></canvas>
+        </div>
+      </div>
+      <div class="now-playing">
+        <div class="np-label" id="npLabel">Now Playing</div>
+        <div class="np-title" id="npTitle">Offline</div>
+        <div class="np-meta" id="npBroadcaster">No active broadcast</div>
+      </div>
+      <div class="controls" style="gap:30px">
+        <button class="ctrl-btn" id="rewindBtn" onclick="skipTime(-10)" title="Rewind 10s" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;min-height:auto;min-width:auto">
+          <svg viewBox="0 0 24 24" style="width:28px;height:28px;fill:currentColor"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none"/><path d="M8 12a4 4 0 0 0 4 4M8 8v4h4" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+          <span style="font-size:10px;color:var(--cream3);font-weight:600">-10s</span>
+        </button>
+        <button class="play-btn" id="playBtn" onclick="handlePlay()">
+          <svg viewBox="0 0 24 24" id="playIcon"><polygon points="6,3 20,12 6,21" fill="var(--dark)"/></svg>
+        </button>
+        <button class="ctrl-btn" id="forwardBtn" onclick="skipTime(10)" title="Forward 10s" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;min-height:auto;min-width:auto">
+          <svg viewBox="0 0 24 24" style="width:28px;height:28px;fill:currentColor"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none"/><path d="M16 12a4 4 0 0 1-4 4M16 8v4h-4" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+          <span style="font-size:10px;color:var(--cream3);font-weight:600">+10s</span>
+        </button>
+      </div>
+      <div class="listeners-strip">
+        <div class="listener-avatars">
+          <div class="av">AK</div>
+          <div class="av">RM</div>
+          <div class="av">JB</div>
+          <div class="av more">+84</div>
+        </div>
+        <span class="listener-count"><span>87</span> listening now</span>
+      </div>
+      <div class="chat-section">
+        <div class="chat-header">
+          <span class="chat-label">Live Chat</span>
+          <span class="chat-count"><span id="msgCount">0</span> messages</span>
+        </div>
+        <div class="messages" id="msgFeed">
+        </div>
+        <div class="chat-input-row">
+          <input class="chat-input" placeholder="Send a message..." id="chatInput" onkeydown="sendMsg(event)"/>
+          <button class="send-btn" id="micRequestBtn" onclick="handleMicRequest()">
+            <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
+          </button>
+          <button class="send-btn" onclick="sendMsg({key:'Enter'})">
+            <svg viewBox="0 0 24 24"><path d="M2 12L22 2 12 22 10 13z"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ARCHIVE VIEW -->
+    <div class="view" id="view-archive" style="flex:1 1 0;overflow-y:auto">
+      <div class="archive-header">
+        <div class="arch-title">Sermon Archive</div>
+        <div class="arch-sub">Audio library — all messages</div>
+      </div>
+      <input class="search-bar" placeholder="Search sermons..." />
+      <div class="filter-chips" id="filterChips">
+      </div>
+      <div class="sermon-list">
+        <div class="sermon-card" style="border-color:rgba(201,168,76,0.25)">
+          <div class="sc-top">
+            <div class="sc-title">The Word That Endures Forever</div>
+            <div><div class="sc-dur">47:23</div><div class="sc-playing"><span></span><span></span><span></span></div></div>
+          </div>
+          <div class="sc-meta">
+            <span class="sc-date">Today, 9:00 AM</span>
+            <div class="sc-actions">
+              <button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button>
+              <button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="sermon-card">
+          <div class="sc-top"><div class="sc-title">Walking in Faith When You Cannot See</div><div class="sc-dur">52:07</div></div>
+          <div class="sc-meta"><span class="sc-date">Yesterday, 6:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
+        </div>
+        <div class="sermon-card">
+          <div class="sc-top"><div class="sc-title">Good Morning ” God Is Already There</div><div class="sc-dur">5:14</div></div>
+          <div class="sc-meta"><span class="sc-date">Yesterday, 7:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
+        </div>
+        <div class="sermon-card">
+          <div class="sc-top"><div class="sc-title">The Miracle in the Ordinary</div><div class="sc-dur">41:55</div></div>
+          <div class="sc-meta"><span class="sc-date">Apr 29, 6:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
+        </div>
+        <div class="sermon-card">
+          <div class="sc-top"><div class="sc-title">Good Morning ” You Are Not Forgotten</div><div class="sc-dur">4:48</div></div>
+          <div class="sc-meta"><span class="sc-date">Apr 29, 7:00 AM</span><div class="sc-actions"><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button><button class="sc-btn"><svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M15 7l-3-3-3 3M12 4v12"/></svg></button></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUNDAY VIEW -->
+    <div class="view" id="view-sunday" style="flex:1 1 0;overflow-y:auto">
+      <div class="sunday-view">
+        <div class="sun-title">Sunday Service</div>
+        <div class="sun-sub">Watch live or catch up on YouTube</div>
+        <div class="yt-embed" onclick="window.open('https://www.youtube.com/@KIMChurchesLungujja', '_blank');" style="cursor:pointer;">
+          <div class="yt-thumb">
+            <div style="position:absolute;inset:0;background:linear-gradient(135deg,#0D0B07 0%,#252219 50%,#0D0B07 100%);display:flex;align-items:center;justify-content:center">
+              <svg width="60" height="40" viewBox="0 0 60 40"><rect width="60" height="40" rx="8" fill="rgba(224,48,48,0.9)"/><polygon points="24,10 24,30 44,20" fill="white"/></svg>
+            </div>
+            <div class="yt-live-badge">LIVE</div>
+          </div>
+          <div class="yt-info">
+            <div class="yt-title">Sunday Service — May 4, 2025</div>
+            <div class="yt-meta">Kingdom Intergenerational Mentors Churches · 234 watching</div>
+          </div>
+        </div>
+        <div class="social-row">
+          <div class="social-card" onclick="window.open('https://www.youtube.com/@KIMChurchesLungujja', '_blank');">
+            <div class="sc-icon yt">
+              <svg width="18" height="13" viewBox="0 0 18 13"><path d="M17.6 2S17.4.8 16.8.2C16.1-.5 15.3-.5 15 -.5 12.5-.7 9 -.7 9-.7s-3.5 0-6 .2c-.3.1-1.1.1-1.8.7C.7.8.4 2 .4 2S.1 3.4.1 4.8v1.3c0 1.4.3 2.8.3 2.8s.3 1.2.9 1.8c.7.7 1.6.6 2 .7 1.5.1 6.7.2 6.7.2s3.5 0 6-.2c.3-.1 1.1-.1 1.8-.7.6-.6.9-1.8.9-1.8s.3-1.4.3-2.8V4.8c0-1.4-.3-2.8-.3-2.8zM7.2 8.7V3.6l4.9 2.6-4.9 2.5z" fill="rgb(224,48,48)"/></svg>
+            </div>
+            <div class="sc-sname">YouTube</div>
+            <div class="sc-sdesc">156 subscribers</div>
+            <div class="sc-arrow">Open channel →</div>
+          </div>
+          <div class="social-card">
+            <div class="sc-icon fb">
+              <svg width="10" height="18" viewBox="0 0 10 18"><path d="M9 1H6.5C5.1 1 4 2.1 4 3.5V6H1v3h3v8h3V9h2.6L10 6H7V4c0-.6.4-1 1-1H9V1z" fill="rgb(24,119,242)"/></svg>
+            </div>
+            <div class="sc-sname">Facebook</div>
+            <div class="sc-sdesc">312 followers</div>
+            <div class="sc-arrow">Open page →</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADMIN VIEW -->
+    <div class="view" id="view-admin" style="flex:1 1 0;overflow-y:auto">
+      <div class="admin-view">
+        <div class="admin-title">Broadcast Studio</div>
+        <div class="admin-sub">Admin access only</div>
+        <div class="go-live-card">
+          <div class="gl-status"><div class="gl-dot" id="adminDot"></div><span class="gl-label" id="adminStatusLabel">Ready to broadcast</span></div>
+          <div class="gl-preview">
+            <div class="mic-icon"><svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg></div>
+            <div class="preview-label">Microphone ready</div>
+            <div class="audio-viz" id="adminViz">
+              <span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span>
+            </div>
+          </div>
+          <input id="broadcastTitleInput" class="chat-input" placeholder="Broadcast title (optional)" style="margin-bottom:12px;border-radius:10px;padding:10px 14px;width:100%" />
+          <button class="big-live-btn" id="goLiveBtn" onclick="handleGoLive()" ontouchend="event.preventDefault(); handleGoLive()">Go Live</button>
+          <div id="notifyPanel" style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+            <div style="font-size:11px;color:var(--cream3);text-align:center;margin-bottom:2px">Schedule &amp; notify listeners</div>
+            <div style="display:flex;gap:8px">
+              <button class="ctrl-btn" id="schedBtn5" style="flex:1;padding:10px 6px;font-size:12px;border-radius:8px;background:var(--dark3);border:1px solid rgba(201,168,76,0.3);color:var(--gold);cursor:pointer" onclick="scheduleAutoLive(5)">&#9201; In 5 min</button>
+              <button class="ctrl-btn" id="schedBtn10" style="flex:1;padding:10px 6px;font-size:12px;border-radius:8px;background:var(--dark3);border:1px solid rgba(201,168,76,0.3);color:var(--gold);cursor:pointer" onclick="scheduleAutoLive(10)">&#9201; In 10 min</button>
+            </div>
+            <div id="schedCountdownDisplay" style="display:none;text-align:center;padding:10px;background:var(--dark3);border-radius:8px;border:1px solid rgba(201,168,76,0.3)">
+              <div style="font-size:11px;color:var(--cream3);margin-bottom:4px">Auto-starting in</div>
+        </div>
+
+        <div id="speakerRequestsPanel" style="display:none;background:var(--dark3);border-radius:14px;padding:14px;border:1px solid rgba(255,255,255,0.05);margin-bottom:16px">
+          <div class="admin-msg-header"><span class="admin-msg-title">🎤 Requests to Speak</span></div>
+          <div id="speakerRequestsList" style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
+          </div>
+        </div>
+
+        <div id="activeSpeakersPanel" style="display:none;background:var(--dark3);border-radius:14px;padding:14px;border:1px solid rgba(255,255,255,0.05);margin-bottom:16px">
+          <div class="admin-msg-header"><span class="admin-msg-title">🎤 Active Speakers</span></div>
+          <div id="activeSpeakersList" style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
+          </div>
+        </div>
+
+        <div class="admin-stats">
+          <div class="stat-card"><div class="stat-val" id="liveCount">0</div><div class="stat-label">Listening now</div></div>
+          <div class="stat-card" id="onAirCard" style="display:none"><div class="stat-val" id="liveDur">0:00</div><div class="stat-label">On air</div></div>
+          <div class="stat-card"><div class="stat-val" id="msgCountStat">0</div><div class="stat-label">Messages</div></div>
+          <div class="stat-card"><div class="stat-val" id="recordingSize">0 MB</div><div class="stat-label">Recording size</div></div>
+        </div>
+        <div class="admin-messages">
+          <div class="admin-msg-header"><span class="admin-msg-title">Incoming Messages</span><span class="chat-count">live</span></div>
+          <div class="admin-msgs">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-nav">
+    <div class="nav-item active" id="nav-live" onclick="switchTab('live',null,'nav-live')">
+      <svg class="nav-icon active" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+      <span class="nav-label" style="color:var(--gold)">Live</span>
+      <div class="live-ring"></div>
+    </div>
+    <div class="nav-item" id="nav-archive" onclick="switchTab('archive',null,'nav-archive')">
+      <svg class="nav-icon" viewBox="0 0 24 24"><path d="M3 6h18M3 10h18M7 14h10M9 18h6" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+      <span class="nav-label">Archive</span>
+    </div>
+    <div class="nav-item" id="nav-sunday" onclick="switchTab('sunday',null,'nav-sunday')">
+      <svg class="nav-icon" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2M10 12l5 3-5 3v-6z" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+      <span class="nav-label">Sunday</span>
+    </div>
+    <div class="nav-item" id="nav-admin" style="display:none" onclick="switchTab('admin',null,'nav-admin')">
+      <svg class="nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M20 21a8 8 0 10-16 0" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+      <span class="nav-label">Admin</span>
+    </div>
+  </div>
+
+  <!-- Category Modal -->
+  <div id="categoryModal">
+    <div class="category-card">
+      <div class="cat-title">Save Recording</div>
+      <div class="cat-text">Choose a category or create a new one. You can skip and categorize later.</div>
+      <div class="cat-chips" id="categoryChips"></div>
+      <div class="cat-input-row">
+        <input class="cat-input" id="newCategoryInput" placeholder="Add category" />
+        <button class="cat-add-btn" id="addCategoryBtn">Add</button>
+      </div>
+      <div class="cat-buttons">
+        <button class="cat-skip-btn" id="categorySkipBtn">Skip</button>
+        <button class="cat-save-btn" id="categorySaveBtn" disabled>Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+</body>
+</html>

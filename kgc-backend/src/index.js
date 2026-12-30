@@ -62,13 +62,21 @@ async function main() {
   // 5. Multipart (if you add manual upload later)
   await fastify.register(require("@fastify/multipart"));
 
-  // 5b. Serve built client/dist if present (allows http://localhost:4000 preview without self-signed SSL issues)
+  // 5b. Serve built frontend (kgc-backend/public in prod, client/dist in local dev)
   const path = require("path");
+  const backendPublicDir = path.resolve(__dirname, "../public");
   const clientDistDir = path.resolve(__dirname, "../../client/dist");
-  if (fs.existsSync(clientDistDir)) {
+  const staticRoot = fs.existsSync(backendPublicDir) ? backendPublicDir : clientDistDir;
+  if (fs.existsSync(staticRoot)) {
     await fastify.register(require("@fastify/static"), {
-      root: clientDistDir,
+      root: staticRoot,
       prefix: "/",
+    });
+    fastify.setNotFoundHandler((req, reply) => {
+      if (req.method === "GET" && !req.url.startsWith("/api") && !req.url.startsWith("/socket.io")) {
+        return reply.sendFile("index.html");
+      }
+      return reply.code(404).send({ message: `Route ${req.method}:${req.url} not found`, error: "Not Found", statusCode: 404 });
     });
   }
 
