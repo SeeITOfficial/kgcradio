@@ -43,6 +43,7 @@ function endBroadcast() {
   }
 
   state.isLive = false
+  state.livekitMode = false
   state.sessionId = null
   state.startedAt = null
   state.broadcaster = null

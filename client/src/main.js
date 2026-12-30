@@ -220,12 +220,20 @@ export async function startBroadcast(
       }
 
       await emitWithAck("livekitStartBroadcast", {
-        adminSecret: ADMIN_SECRET,
+        adminSecret: window.__kgcAdminToken || ADMIN_SECRET,
         title: _currentBroadcastTitle,
         broadcasterName: broadcasterName || "Pastor Stephen Kimbowa",
       });
 
-      broadcastState = { livekit: true, room, audioTrack, recorder, chunks, startedAt, broadcasterName };
+      broadcastState = { livekit: true, room, audioTrack, recorder, chunks, startedAt, broadcasterName, recordedBytes: 0 };
+      if (recorder) {
+        recorder.ondataavailable = (e) => {
+          if (e.data?.size > 0) {
+            chunks.push(e.data);
+            if (broadcastState) broadcastState.recordedBytes = (broadcastState.recordedBytes || 0) + e.data.size;
+          }
+        };
+      }
       console.log("[broadcast] LiveKit broadcast started");
       return broadcastState;
     }
@@ -344,7 +352,7 @@ export async function stopBroadcast() {
 
       try { audioTrack?.stop(); } catch {}
       try { await room?.disconnect(); } catch {}
-      await emitWithAck("livekitEndBroadcast", { adminSecret: ADMIN_SECRET });
+      await emitWithAck("livekitEndBroadcast", { adminSecret: window.__kgcAdminToken || ADMIN_SECRET });
       broadcastState = null;
       console.log("[broadcast] LiveKit broadcast stopped");
       return;
@@ -396,6 +404,35 @@ export async function stopBroadcast() {
   }
 }
 
+export function getLiveRecordingSizeBytes() {
+  return broadcastState?.recordedBytes || 0;
+}
+
+export function hasListeningSession() {
+  return !!listeningState;
+}
+
+export async function unlockListeningAudio() {
+  if (!listeningState) return false;
+  try {
+    if (listeningState.livekit && listeningState.room) {
+      await listeningState.room.startAudio();
+    }
+    if (listeningState.audioElement) {
+      await listeningState.audioElement.play();
+    }
+    document.querySelectorAll('audio[id^="lkGuest_"]').forEach((el) => {
+      el.play().catch(() => {});
+    });
+    listeningState.autoplayBlocked = false;
+    window.__updateMediaSession?.("KIM Churches Live", "Pastor Stephen Kimbowa", true);
+    return true;
+  } catch (err) {
+    console.warn("[listening] Unlock audio failed:", err.message);
+    return false;
+  }
+}
+
 export async function startListening(audioElementSelector = "#audioPlayer") {
   try {
     const lk = await getLiveKitConfig();
@@ -403,46 +440,105 @@ export async function startListening(audioElementSelector = "#audioPlayer") {
       const audioElement = document.querySelector(audioElementSelector);
       if (!audioElement) throw new Error(`Audio element not found: ${audioElementSelector}`);
 
+      // Clear any previously loaded Archive sermon src before attaching live stream
+      if (audioElement.getAttribute("src")) {
+        audioElement.pause();
+        audioElement.removeAttribute("src");
+        audioElement.load();
+      }
+
       const { token, url } = await fetchLiveKitToken("listener");
       const room = new Room();
-      const mediaStream = new MediaStream();
+      const attachedTracks = new Map(); // track.sid -> { track, element }
+      let primaryUsed = false;
+
+      const attachRemoteAudioTrack = async (track) => {
+        if (track.kind !== Track.Kind.Audio) return;
+        if (attachedTracks.has(track.sid)) return;
+
+        let targetEl = audioElement;
+        if (primaryUsed) {
+          targetEl = document.createElement("audio");
+          targetEl.id = `lkGuest_${track.sid}`;
+          targetEl.autoplay = true;
+          targetEl.setAttribute("playsinline", "");
+          targetEl.setAttribute("webkit-playsinline", "");
+          targetEl.style.display = "none";
+          document.body.appendChild(targetEl);
+        } else {
+          primaryUsed = true;
+        }
+
+        track.attach(targetEl);
+        attachedTracks.set(track.sid, { track, element: targetEl, isPrimary: targetEl === audioElement });
+
+        try {
+          await room.startAudio();
+          await targetEl.play();
+          if (listeningState) listeningState.autoplayBlocked = false;
+          window.__updateMediaSession?.("KIM Churches Live", "Pastor Stephen Kimbowa", true);
+          console.log("[listening] LiveKit audio playing track:", track.sid);
+        } catch (err) {
+          if (err.name === "NotAllowedError") {
+            console.warn("[listening] Autoplay blocked — waiting for tap");
+            if (listeningState) listeningState.autoplayBlocked = true;
+            showAutoplayBlocked(targetEl);
+            if (!resumePlaybackHandler) {
+              resumePlaybackHandler = () => {
+                unlockListeningAudio();
+                document.removeEventListener("click", resumePlaybackHandler);
+                document.removeEventListener("touchstart", resumePlaybackHandler);
+                resumePlaybackHandler = null;
+              };
+              document.addEventListener("click", resumePlaybackHandler);
+              document.addEventListener("touchstart", resumePlaybackHandler);
+            }
+          } else {
+            console.warn("[listening] Playback warning:", err.message);
+          }
+        }
+      };
 
       room.on(RoomEvent.TrackSubscribed, (track) => {
-        if (track.kind !== Track.Kind.Audio) return;
-        mediaStream.addTrack(track.mediaStreamTrack);
-        audioElement.srcObject = mediaStream;
-        audioElement.play().then(() => {
-          window.__updateMediaSession?.("KIM Churches Live", "Pastor Stephen Kimbowa", true);
-        }).catch((err) => {
-          if (err.name === "NotAllowedError") {
-            showAutoplayBlocked(audioElement);
-            resumePlaybackHandler = () => {
-              audioElement.play().catch(() => {});
-              document.removeEventListener("click", resumePlaybackHandler);
-              document.removeEventListener("touchstart", resumePlaybackHandler);
-              resumePlaybackHandler = null;
-            };
-            document.addEventListener("click", resumePlaybackHandler);
-            document.addEventListener("touchstart", resumePlaybackHandler);
-          }
-        });
+        attachRemoteAudioTrack(track);
       });
 
+      room.on(RoomEvent.TrackUnsubscribed, (track) => {
+        const entry = attachedTracks.get(track.sid);
+        if (!entry) return;
+        try { track.detach(entry.element); } catch {}
+        if (!entry.isPrimary) {
+          try { entry.element.remove(); } catch {}
+        } else {
+          primaryUsed = false;
+        }
+        attachedTracks.delete(track.sid);
+      });
+
+      listeningState = {
+        livekit: true,
+        room,
+        audioElement,
+        attachedTracks,
+        autoplayBlocked: false,
+      };
+
       await room.connect(url, token);
+      try { await room.startAudio(); } catch {}
+
       // Attach any already-published audio tracks
       room.remoteParticipants.forEach((p) => {
         p.trackPublications.forEach((pub) => {
           if (pub.track && pub.kind === Track.Kind.Audio) {
-            mediaStream.addTrack(pub.track.mediaStreamTrack);
-            audioElement.srcObject = mediaStream;
-            audioElement.play().catch(() => {});
+            attachRemoteAudioTrack(pub.track);
           }
         });
       });
 
-      listeningState = { livekit: true, room, audioElement, stream: mediaStream };
-      window.__updateMediaSession?.("KIM Churches Live", "Pastor Stephen Kimbowa", true);
-      console.log("[listening] LiveKit listening started");
+      if (!listeningState.autoplayBlocked) {
+        window.__updateMediaSession?.("KIM Churches Live", "Pastor Stephen Kimbowa", true);
+      }
+      console.log("[listening] LiveKit listening connected, tracks:", attachedTracks.size);
       return listeningState;
     }
 
@@ -554,7 +650,11 @@ export async function stopListening() {
     }
 
     if (listeningState.livekit) {
-      const { room, audioElement } = listeningState;
+      const { room, audioElement, attachedTracks } = listeningState;
+      attachedTracks?.forEach(({ track, element, isPrimary }) => {
+        try { track.detach(element); } catch {}
+        if (!isPrimary) { try { element.remove(); } catch {} }
+      });
       try { audioElement?.pause(); if (audioElement) audioElement.srcObject = null; } catch {}
       try { await room?.disconnect(); } catch {}
       listeningState = null;
@@ -998,3 +1098,5 @@ console.log("[main] KIM Churches Radio client initialized");
 
 
 window.getSocket = getSocket;
+window.__getListeningState = () => listeningState;
+window.__getBroadcastState = () => broadcastState;

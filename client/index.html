@@ -14,9 +14,10 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="icon" href="/icon-192.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:wght@300;400;500;600&display=swap" media="print" onload="this.media='all'">
 <style>
-  
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:wght@300;400;500;600&display=swap');
   *{box-sizing:border-box;margin:0;padding:0}
   :root{
     --gold:#A84CA2;--gold-light:#BD5FB7;--gold-dim:#7E3579;--church-yellow:#F2D21B;
@@ -586,7 +587,7 @@
 
 <script type="module">
 
-import { startBroadcast, stopBroadcast, startListening, stopListening, setupChatListeners, setupListenerUpdates, setupBroadcastListeners, getSocket, requestToSpeak, cancelSpeakRequest, startSpeaking, stopSpeaking, consumeGuestSpeaker, stopGuestConsumer } from './src/main.js';
+import { startBroadcast, stopBroadcast, startListening, stopListening, hasListeningSession, unlockListeningAudio, getLiveRecordingSizeBytes, setupChatListeners, setupListenerUpdates, setupBroadcastListeners, getSocket, requestToSpeak, cancelSpeakRequest, startSpeaking, stopSpeaking, consumeGuestSpeaker, stopGuestConsumer } from './src/main.js';
 
 const isSameOriginHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.startsWith('192.168.') || window.location.hostname === 'radio.gospelmentors.org' || window.location.hostname === 'kgcradio.onrender.com';
 const SERVER_URL = window.__KGC_SERVER_URL ?? (isSameOriginHost ? '' : 'https://radio.gospelmentors.org');
@@ -595,6 +596,7 @@ let userName = '';
 let isAdmin = false;
 let isListening = false;
 let isBroadcasting = false;
+let isLiveBroadcastActive = false;
 let broadcastStartTime = null;
 let broadcastDurationInterval = null;
 let speakState = 'idle';
@@ -640,9 +642,6 @@ function joinApp() {
   cleanupOldMessages();
 
   const socket = getSocket();
-  socket.emit('joinLive', { name: userName });
-  setTimeout(() => requestNotificationPermission(), 3000);
-
   document.getElementById('micRequestBtn').style.display = 'none';
 
   setupChatListeners((msg) => {
@@ -656,21 +655,17 @@ function joinApp() {
   });
 
   setupBroadcastListeners({
-    onBroadcastStart: async ({ producerId, title, broadcasterName }) => {
+    onBroadcastStart: async ({ producerId, title, broadcasterName: bName }) => {
       console.log('[ui] Broadcast available:', producerId);
+      isLiveBroadcastActive = true;
       broadcastTitle = title || 'Live Broadcast';
-      broadcasterName = broadcasterName || 'Pastor Stephen Kimbowa';
-
-      const titleEl = document.getElementById('npTitle');
-      const metaEl = document.getElementById('npBroadcaster');
-      if (titleEl) titleEl.textContent = broadcastTitle;
-      if (metaEl) metaEl.textContent = broadcasterName;
+      broadcasterName = bName || 'Pastor Stephen Kimbowa';
 
       const npTitle = document.getElementById('npTitle');
-      if (npTitle) npTitle.textContent = title || 'Live Broadcast';
+      if (npTitle) npTitle.textContent = broadcastTitle;
 
       const npBroadcaster = document.getElementById('npBroadcaster');
-      if (npBroadcaster) npBroadcaster.textContent = (broadcasterName || 'Pastor Stephen Kimbowa') + ' · Live';
+      if (npBroadcaster) npBroadcaster.textContent = broadcasterName + ' · Live';
       const npLabel = document.getElementById('npLabel');
       if (npLabel) npLabel.textContent = 'Broadcasting';
 
@@ -681,7 +676,6 @@ function joinApp() {
 
       document.getElementById('micRequestBtn').style.display = '';
 
-      // Always try to start listening ” reset state first
       if (isListening) {
         await stopListening().catch(() => {});
         isListening = false;
@@ -689,35 +683,49 @@ function joinApp() {
 
       if (!isBroadcasting) {
         try {
-          await startListening('#audioPlayer');
-          isListening = true;
-          updateChatLabel();
-          // Update play button to show pause
-          const playIcon = document.getElementById('playIcon');
-          if (playIcon) playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
+          const ls = await startListening('#audioPlayer');
+          if (ls?.autoplayBlocked) {
+            isListening = false;
+            const playIcon = document.getElementById('playIcon');
+            if (playIcon) playIcon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
+            showToast('Broadcast is LIVE — tap Play to listen', 4000);
+          } else {
+            isListening = true;
+            updateChatLabel();
+            const playIcon = document.getElementById('playIcon');
+            if (playIcon) playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
+          }
         } catch (err) {
           console.warn('[ui] Auto-listen failed:', err.message);
+          isListening = false;
+          const playIcon = document.getElementById('playIcon');
+          if (playIcon) playIcon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
         }
       }
     },
     onBroadcastEnd: ({ sessionId, reason }) => {
       console.log('[ui] Broadcast ended');
+      isLiveBroadcastActive = false;
       broadcastTitle = '';
       broadcasterName = '';
 
       if (document.getElementById('npTitle')) document.getElementById('npTitle').textContent = 'Offline';
-      if (document.getElementById('npBroadcaster')) document.getElementById('npBroadcaster').textContent = 'Pastor Stephen Kimbowa';
+      if (document.getElementById('npBroadcaster')) document.getElementById('npBroadcaster').textContent = 'No active broadcast';
       if (document.getElementById('npLabel')) document.getElementById('npLabel').textContent = 'Now Playing';
 
-      if (isListening) stopListening();
+      if (isListening || document.getElementById('audioPlayer')?.srcObject) {
+        stopListening().catch(() => {});
+      }
       isListening = false;
+      const playIcon = document.getElementById('playIcon');
+      if (playIcon) playIcon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
       updateChatLabel();
       document.getElementById('liveBadge').style.display = 'none';
       const tabLive = document.getElementById('tab-live');
       if (tabLive) { tabLive.style.background = ''; tabLive.style.color = ''; }
       document.getElementById('micRequestBtn').style.display = 'none';
       // Clean up any guest speaker audio elements
-      document.querySelectorAll('audio[id^="guestAudio_"]').forEach(el => {
+      document.querySelectorAll('audio[id^="guestAudio_"], audio[id^="lkGuest_"]').forEach(el => {
         try { el.pause(); el.remove(); } catch {}
       });
       // Reload archive after delays — upload is async, retry a few times to catch it
@@ -773,6 +781,14 @@ function joinApp() {
       showToast('🎤 Your mic is back on');
     },
   });
+
+  socket.on('connect', () => {
+    if (hasJoined && userName) socket.emit('joinLive', { name: userName });
+  });
+  if (socket.connected) {
+    socket.emit('joinLive', { name: userName });
+  }
+  setTimeout(() => requestNotificationPermission(), 3000);
 
   // Speaker request listeners (admin only)
   if (isAdmin) {
@@ -1211,18 +1227,17 @@ async function loadArchive() {
         if (e.target.classList.contains('sermon-btn')) return;
         const ap = document.getElementById('audioPlayer');
 
-        // Fetch presigned stream URL (inline playback, no forced download)
+        await stopListening().catch(() => {});
         // Must clear srcObject first — browser ignores ap.src when srcObject is set (WebRTC remnant)
         ap.srcObject = null;
+        ap.removeAttribute('type');
         try {
           const encodedKey = btoa(sermon.key);
           const streamRes = await fetch(SERVER_URL + '/api/sermons/' + encodedKey + '/stream');
           const streamData = await streamRes.json();
           ap.src = streamData.url;
-          ap.type = 'audio/ogg; codecs=opus';
         } catch (err) {
           ap.src = sermon.url;
-          ap.type = 'audio/ogg; codecs=opus';
         }
 
         ap.pause();
@@ -1578,56 +1593,78 @@ function updatePlayingSermonIndicators(currentSermonKey) {
   });
 }
 
-function handlePlay() {
+async function handlePlay() {
   const btn = document.getElementById('playBtn');
   const icon = document.getElementById('playIcon');
   const ap = document.getElementById('audioPlayer');
 
   btn.disabled = true;
   try {
-    if (!isListening) {
-      const playPromise = ap.play();
-      if (playPromise !== undefined) {
-        playPromise
-          .then(() => {
-            isListening = true;
-            updateChatLabel();
-            icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
-          })
-          .catch(err => {
-            console.error('Play error:', err);
-            isListening = false;
-            icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
-          })
-          .finally(() => {
-            btn.disabled = false;
-          });
-      } else {
+    // Case 1: Archive sermon file loaded via URL
+    if (ap.getAttribute('src') && !ap.srcObject) {
+      if (!isListening) {
+        await ap.play();
         isListening = true;
         updateChatLabel();
         icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
-        btn.disabled = false;
-      }
-    } else {
-      const pausePromise = ap.pause();
-      if (pausePromise !== undefined) {
-        pausePromise.finally(() => {
-          isListening = false;
-          updateChatLabel();
-          icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
-          btn.disabled = false;
-        });
       } else {
+        ap.pause();
         isListening = false;
         updateChatLabel();
         icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
-        btn.disabled = false;
       }
+      return;
+    }
+
+    // Case 2: Live broadcast stream
+    if (!isListening) {
+      // If LiveKit/WebRTC is already connected (e.g. waiting for tap), just unlock audio without reconnecting
+      if (hasListeningSession()) {
+        const unlocked = await unlockListeningAudio();
+        if (unlocked) {
+          isListening = true;
+          updateChatLabel();
+          icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
+        } else {
+          showToast('Tap Play again to start audio');
+        }
+        return;
+      }
+
+      // Check server status if we didn't catch broadcasterStarted yet
+      let liveNow = isLiveBroadcastActive;
+      if (!liveNow) {
+        try {
+          const status = await fetch(SERVER_URL + '/api/status').then(r => r.json());
+          liveNow = !!status?.isLive;
+          isLiveBroadcastActive = liveNow;
+        } catch {}
+      }
+
+      if (!liveNow) {
+        showToast('No live broadcast right now — check Archive for sermons');
+        return;
+      }
+
+      const ls = await startListening('#audioPlayer');
+      if (ls?.autoplayBlocked) {
+        await unlockListeningAudio();
+      }
+      isListening = true;
+      updateChatLabel();
+      icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
+    } else {
+      await stopListening();
+      isListening = false;
+      updateChatLabel();
+      icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
     }
   } catch (err) {
     console.error('Listen error:', err.message);
     isListening = false;
     icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
+    showToast('Could not start audio — tap Play again');
+  } finally {
     btn.disabled = false;
   }
 }
@@ -1837,16 +1874,11 @@ async function handleGoLive() {
         const mins = Math.floor(elapsed / 60);
         const secs = elapsed % 60;
         document.getElementById('liveDur').textContent = mins + ':' + (secs < 10 ? '0' : '') + secs;
-        fetch(SERVER_URL + '/api/sermons')
-          .then(r => r.json())
-          .then(data => {
-            if (data.recordingSize !== undefined) {
-              const mb = (data.recordingSize / 1048576).toFixed(1);
-              const el = document.getElementById('recordingSize');
-              if (el) el.textContent = mb + ' MB';
-            }
-          })
-          .catch(() => {});
+        const localBytes = getLiveRecordingSizeBytes();
+        const recEl = document.getElementById('recordingSize');
+        if (recEl && localBytes > 0) {
+          recEl.textContent = (localBytes / 1048576).toFixed(1) + ' MB';
+        }
       }, 1000);
       btn.textContent = 'BROADCASTING';
       btn.classList.add('live');
@@ -2403,8 +2435,8 @@ function updateMediaSession(title, artist, playing) {
       ]
     });
     navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
-    navigator.mediaSession.setActionHandler('play', () => { if (typeof togglePlay === 'function' && !isListening) togglePlay(); });
-    navigator.mediaSession.setActionHandler('pause', () => { if (typeof togglePlay === 'function' && isListening) togglePlay(); });
+    navigator.mediaSession.setActionHandler('play', () => { if (!isListening) handlePlay(); });
+    navigator.mediaSession.setActionHandler('pause', () => { if (isListening) handlePlay(); });
   } catch {}
 }
 window.__updateMediaSession = updateMediaSession;
