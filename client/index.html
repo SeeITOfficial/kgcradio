@@ -1189,10 +1189,23 @@ async function loadArchive() {
     }
 
     sermons.forEach(sermon => {
-      const durationSecs = parseInt(sermon.duration) || 0;
-      const durationMin = Math.floor(durationSecs / 60);
+      let durationSecs = 0;
+      const rawDur = String(sermon.duration || '').trim();
+      if (rawDur.includes(':')) {
+        const parts = rawDur.split(':').map(n => parseInt(n, 10) || 0);
+        if (parts.length === 2) durationSecs = parts[0] * 60 + parts[1];
+        else if (parts.length === 3) durationSecs = parts[0] * 3600 + parts[1] * 60 + parts[2];
+      } else {
+        durationSecs = parseInt(rawDur, 10) || 0;
+      }
+      const durationHrs = Math.floor(durationSecs / 3600);
+      const durationMin = Math.floor((durationSecs % 3600) / 60);
       const durationSec = durationSecs % 60;
-      const durationStr = durationSecs > 0 ? `${durationMin}:${durationSec < 10 ? '0' : ''}${durationSec}` : '';
+      const durationStr = durationSecs > 0
+        ? (durationHrs > 0
+            ? `${durationHrs}:${String(durationMin).padStart(2, '0')}:${String(durationSec).padStart(2, '0')}`
+            : `${durationMin}:${String(durationSec).padStart(2, '0')}`)
+        : '';
 
       const rawDate = sermon.uploadedAt || sermon.lastModified;
       const date = rawDate ? new Date(rawDate) : null;

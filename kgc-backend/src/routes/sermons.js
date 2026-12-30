@@ -124,11 +124,19 @@ module.exports = async function sermonRoutes(fastify) {
 
       const title = (file.fields?.title?.value || 'Live Broadcast').trim()
       const speaker = (file.fields?.speaker?.value || 'Pastor Stephen Kimbowa').trim()
-      const duration = (file.fields?.duration?.value || '').trim()
+      let rawDur = (file.fields?.duration?.value || '').trim()
+      if (rawDur.includes(':')) {
+        const parts = rawDur.split(':').map((n) => parseInt(n, 10) || 0)
+        rawDur = String(parts.length === 2 ? parts[0] * 60 + parts[1] : parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : 0)
+      }
+      const duration = String(parseInt(rawDur, 10) || 0)
 
       const ext = file.mimetype?.includes('ogg') ? '.ogg' : '.webm'
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16)
-      const key = `sermons/sermon_${timestamp}_${crypto.randomBytes(3).toString('hex')}${ext}`
+      const now = new Date()
+      const yyyy = now.getUTCFullYear()
+      const mm = String(now.getUTCMonth() + 1).padStart(2, '0')
+      const timestamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 16)
+      const key = `sermons/${yyyy}/${mm}/sermon_${timestamp}_${crypto.randomBytes(3).toString('hex')}${ext}`
       const tmpDir = process.env.RECORDINGS_DIR || './recordings'
       if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true })
       const tmpPath = path.join(tmpDir, path.basename(key))

@@ -393,21 +393,24 @@ export async function stopBroadcast() {
         });
       }
       if (chunks?.length > 0 && Date.now() - startedAt >= 3000) {
+        const durationSeconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
         const blob = new Blob(chunks, { type: recorder?.mimeType || "audio/webm" });
         const form = new FormData();
         form.append("title", _currentBroadcastTitle || "Live Broadcast");
         form.append("speaker", broadcasterName || "Pastor Stephen Kimbowa");
-        const mins = Math.floor((Date.now() - startedAt) / 60000);
-        const secs = Math.floor(((Date.now() - startedAt) % 60000) / 1000);
-        form.append("duration", `${mins}:${String(secs).padStart(2, "0")}`);
+        form.append("duration", String(durationSeconds));
         form.append("file", blob, "sermon.webm");
-        fetch(`${SERVER_URL}/api/sermons/upload`, {
-          method: "POST",
-          headers: {
-            ...(window.__kgcAdminToken ? { "x-admin-token": window.__kgcAdminToken } : { "x-admin-secret": ADMIN_SECRET }),
-          },
-          body: form,
-        }).catch((e) => console.warn("[broadcast] Sermon upload failed:", e.message));
+        try {
+          await fetch(`${SERVER_URL}/api/sermons/upload`, {
+            method: "POST",
+            headers: {
+              ...(window.__kgcAdminToken ? { "x-admin-token": window.__kgcAdminToken } : { "x-admin-secret": ADMIN_SECRET }),
+            },
+            body: form,
+          });
+        } catch (e) {
+          console.warn("[broadcast] Sermon upload failed:", e.message);
+        }
       }
 
       adminGuestAudioEls?.forEach(({ track, el }) => {
