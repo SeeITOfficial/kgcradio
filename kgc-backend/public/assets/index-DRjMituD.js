@@ -92,18 +92,18 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
     <div class="msg-content">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
         <div class="msg-name" style="color:${i.nameColor}">${Vb(e.name)}${u}</div>
-        ${l?`<button class="msg-del-btn" title="Delete message" style="background:none;border:none;color:var(--cream3);cursor:pointer;font-size:12px;padding:2px 6px;border-radius:4px;opacity:0.75">Delete</button>`:``}
+        ${l?`<button class="msg-del-btn" type="button" title="Delete message" style="background:rgba(220,38,38,0.08);border:1px solid rgba(220,38,38,0.3);color:#DC2626;cursor:pointer;font-size:12px;font-weight:600;padding:6px 12px;min-height:36px;min-width:64px;border-radius:8px;touch-action:manipulation;-webkit-tap-highlight-color:transparent">Delete</button>`:``}
       </div>
       <div class="msg-text">${Vb(e.text)}</div>
       <div class="msg-time">${c}</div>
     </div>`;let d=n.querySelector(`.msg-del-btn`);d&&d.addEventListener(`click`,t=>{t.stopPropagation(),ey().emit(`deleteMessage`,{msgId:e.id,clientId:Jy,adminSecret:Ay?window.__kgcAdminToken||sessionStorage.getItem(`kgcAdminToken`):void 0})}),t.appendChild(n),t.scrollTop=t.scrollHeight;let f=t.querySelectorAll(`.msg`).length;document.getElementById(`msgCount`).textContent=f,document.getElementById(`msgCountStat`).textContent=f}function Mb(e){let t=document.querySelector(`.admin-msgs`);if(!t||t.querySelector(`[data-msg-id="${e.id}"]`))return;let n=document.createElement(`div`);n.className=`am`,n.setAttribute(`data-msg-id`,e.id),n.setAttribute(`data-timestamp`,new Date(e.timestamp).getTime());let r=Xy(e.clientId||e.name,!!e.isHost),i=!e.isHost&&(e.clientId||e.socketId);n.innerHTML=`
     <div class="am-name" style="color:${r.nameColor}">${Vb(e.name)}${e.isHost?` (Host)`:``}</div>
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-      <div class="am-text" style="flex:1;min-width:120px">${Vb(e.text)}</div>
-      <button class="am-del">Del</button>
-      ${i?`<button class="am-del am-mute-chat" style="color:#B45309;border-color:rgba(180,83,9,0.3)">Ban Chat</button>`:``}
+    <div class="am-text">${Vb(e.text)}</div>
+    <div class="am-actions">
+      <button type="button" class="am-msg-delete">🗑 Delete</button>
+      ${i?`<button type="button" class="am-mute-chat">🚫 Ban Chat</button>`:``}
     </div>
-  `,n.querySelector(`.am-del`).addEventListener(`click`,t=>{t.stopPropagation(),ey().emit(`deleteMessage`,{msgId:e.id,clientId:Jy,adminSecret:window.__kgcAdminToken||sessionStorage.getItem(`kgcAdminToken`)})});let a=n.querySelector(`.am-mute-chat`);a&&a.addEventListener(`click`,t=>{t.stopPropagation(),ey().emit(`adminBanFromChat`,{targetClientId:e.clientId,targetSocketId:e.socketId,name:e.name,adminSecret:window.__kgcAdminToken||sessionStorage.getItem(`kgcAdminToken`)},t=>{t?.success&&$(`🚫 ${e.name} banned from chat`)})}),t.appendChild(n),t.scrollTop=t.scrollHeight}function Nb(e){let t=document.getElementById(`chatBannedPanel`),n=document.getElementById(`chatBannedList`);if(!(!t||!n)){if(!e||e.length===0){t.style.display=`none`,n.innerHTML=``;return}t.style.display=`block`,n.innerHTML=e.map(e=>`
+  `,n.querySelector(`.am-msg-delete`).addEventListener(`click`,t=>{t.stopPropagation(),ey().emit(`deleteMessage`,{msgId:e.id,clientId:Jy,adminSecret:window.__kgcAdminToken||sessionStorage.getItem(`kgcAdminToken`)})});let a=n.querySelector(`.am-mute-chat`);a&&a.addEventListener(`click`,t=>{t.stopPropagation(),ey().emit(`adminBanFromChat`,{targetClientId:e.clientId,targetSocketId:e.socketId,name:e.name,adminSecret:window.__kgcAdminToken||sessionStorage.getItem(`kgcAdminToken`)},t=>{t?.success&&$(`🚫 ${e.name} banned from chat`)})}),t.appendChild(n),t.scrollTop=t.scrollHeight}function Nb(e){let t=document.getElementById(`chatBannedPanel`),n=document.getElementById(`chatBannedList`);if(!(!t||!n)){if(!e||e.length===0){t.style.display=`none`,n.innerHTML=``;return}t.style.display=`block`,n.innerHTML=e.map(e=>`
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:var(--dark4);border-radius:8px">
       <span style="font-size:12px;color:var(--cream);font-weight:600">${Vb(e.name||`Listener`)}</span>
       <button class="am-del" style="min-height:30px;color:var(--green);border-color:rgba(22,163,74,0.35)" onclick="unbanFromChat('${Vb(e.clientId)}')">Unban</button>
