@@ -17,6 +17,25 @@ const ADMIN_SECRET = process.env.ADMIN_SECRET || "";
 const TOKEN_SECRET = process.env.ADMIN_TOKEN_SECRET || "change_this_token_secret";
 const TOKEN_TTL_MS = 8 * 60 * 60 * 1000;
 const crypto = require("crypto");
+const { RoomServiceClient } = require("livekit-server-sdk");
+
+let _broadcasterGraceTimer = null;
+
+async function isLiveKitBroadcasterStillActive() {
+  try {
+    const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env;
+    if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET) return false;
+    const svc = new RoomServiceClient(
+      LIVEKIT_URL.replace("wss://", "https://"),
+      LIVEKIT_API_KEY,
+      LIVEKIT_API_SECRET,
+    );
+    const participants = await svc.listParticipants("kgc-live");
+    return participants.some((p) => p.identity?.startsWith("broadcaster-") && p.tracks?.length > 0);
+  } catch {
+    return false;
+  }
+}
 
 function verifyAdminToken(token) {
   if (!token) return false;
@@ -214,6 +233,13 @@ module.exports = function setupSocket(io) {
       socket.data.ip = socketIp;
       socket.data.isHost = isHostUser;
       broadcastState.addListener(socket.id, safeName, socket.data.clientId, isHostUser);
+
+      // If Admin reconnected after lock screen while LiveKit broadcast is live, restore broadcaster socket ownership
+      if (isHostUser && broadcastState.state.isLive && broadcastState.state.livekitMode) {
+        clearTimeout(_broadcasterGraceTimer);
+        _broadcasterGraceTimer = null;
+        broadcastState.state.broadcaster = socket.id;
+      }
 
       // Notify everyone (including admin) of updated listener list
       io.emit("listenersUpdate", {
@@ -851,13 +877,39 @@ module.exports = function setupSocket(io) {
       const listener = broadcastState.state.listeners.get(socket.id);
       const speaker = broadcastState.state.activeSpeakers.get(socket.id);
 
-      // If the broadcaster disconnects — end the broadcast
+      // If the broadcaster disconnects — in LiveKit mode, keep live across phone lock-screen socket drops!
       if (socket.id === broadcastState.state.broadcaster) {
-        console.warn("[socket] Broadcaster disconnected — ending broadcast");
-        stopRecording().catch(console.error);
-        broadcastState.endBroadcast();
-        io.emit("broadcastEnded", { reason: "broadcaster_disconnected" });
-        io.emit("broadcastStatus", broadcastState.getStatus());
+        if (broadcastState.state.livekitMode) {
+          console.warn("[socket] LiveKit broadcaster socket dropped — starting grace check (screen off / network switch)");
+          const disconnectedId = socket.id;
+          clearTimeout(_broadcasterGraceTimer);
+          const scheduleCheck = () => {
+            _broadcasterGraceTimer = setTimeout(async () => {
+              if (!broadcastState.state.isLive || !broadcastState.state.livekitMode) return;
+              if (broadcastState.state.broadcaster !== disconnectedId) return; // Admin already reconnected
+              const stillInLiveKit = await isLiveKitBroadcasterStillActive();
+              if (stillInLiveKit) {
+                console.log("[socket] LiveKit broadcaster still streaming in kgc-live — keeping broadcast alive");
+                scheduleCheck();
+                return;
+              }
+              console.warn("[socket] LiveKit broadcaster left room — ending broadcast");
+              broadcastState.state.livekitMode = false;
+              broadcastState.endBroadcast();
+              io.emit("broadcastEnded", { reason: "broadcaster_disconnected" });
+              io.emit("broadcastStatus", broadcastState.getStatus());
+              io.emit("chatPauseStatus", broadcastState.getChatPauseStatus());
+            }, 30000);
+          };
+          scheduleCheck();
+        } else {
+          console.warn("[socket] Broadcaster disconnected — ending broadcast");
+          stopRecording().catch(console.error);
+          broadcastState.endBroadcast();
+          io.emit("broadcastEnded", { reason: "broadcaster_disconnected" });
+          io.emit("broadcastStatus", broadcastState.getStatus());
+          io.emit("chatPauseStatus", broadcastState.getChatPauseStatus());
+        }
       } else {
         broadcastState.removeListener(socket.id);
         if (listener) {

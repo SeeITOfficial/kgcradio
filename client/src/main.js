@@ -85,8 +85,13 @@ function initSocket() {
   socket.on("disconnect", (reason) => {
     console.log("[socket] Disconnected:", reason);
 
-    const wasListening = !!listeningState;
-    const wasBroadcasting = !!broadcastState;
+    // In LiveKit mode, WebRTC audio runs independently of Socket.IO so turning off the phone screen
+    // or brief cellular switches NEVER interrupt live listening or broadcasting.
+    const isLiveKitListening = !!listeningState?.livekit;
+    const isLiveKitBroadcasting = !!broadcastState?.livekit;
+
+    const wasListening = !!listeningState && !isLiveKitListening;
+    const wasBroadcasting = !!broadcastState && !isLiveKitBroadcasting;
 
     if (wasListening) {
       stopListening().catch((err) =>
@@ -173,6 +178,114 @@ function showAutoplayBlocked(_audioElement) {
     document.body.appendChild(toast);
     setTimeout(() => toast.remove(), 3000);
   }
+}
+
+// ─── Background Lock-Screen Audio Keep-Alive (Android & iOS) ──────────────────
+let _keepAliveEl = null;
+let _keepAliveCtx = null;
+
+function startBackgroundKeepAlive(title = "KIM Churches Live", artist = "Live Broadcast") {
+  try {
+    if (!_keepAliveEl) {
+      // Minimal 1-second silent PCM WAV so Android/iOS keeps WebRTC mic/playback alive when screen locks
+      const sampleRate = 8000;
+      const numSamples = sampleRate;
+      const buf = new ArrayBuffer(44 + numSamples * 2);
+      const view = new DataView(buf);
+      const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + numSamples * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, numSamples * 2, true);
+      const blob = new Blob([buf], { type: "audio/wav" });
+      _keepAliveEl = document.createElement("audio");
+      _keepAliveEl.id = "kgcKeepAliveAudio";
+      _keepAliveEl.loop = true;
+      _keepAliveEl.setAttribute("playsinline", "");
+      _keepAliveEl.setAttribute("webkit-playsinline", "");
+      _keepAliveEl.volume = 0.01;
+      _keepAliveEl.style.display = "none";
+      _keepAliveEl.src = URL.createObjectURL(blob);
+      document.body.appendChild(_keepAliveEl);
+    }
+    _keepAliveEl.play().catch(() => {});
+    if (!_keepAliveCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      _keepAliveCtx = new AC();
+      const osc = _keepAliveCtx.createOscillator();
+      const gain = _keepAliveCtx.createGain();
+      gain.gain.value = 0.00001;
+      osc.connect(gain);
+      gain.connect(_keepAliveCtx.destination);
+      osc.start();
+    }
+    _keepAliveCtx?.resume?.().catch(() => {});
+    window.__updateMediaSession?.(title, artist, true);
+  } catch (err) {
+    console.warn("[keepalive] Warning:", err.message);
+  }
+}
+
+function stopBackgroundKeepAlive() {
+  if (broadcastState || guestSpeakerState) return;
+  try {
+    if (_keepAliveEl) {
+      _keepAliveEl.pause();
+    }
+    if (_keepAliveCtx && _keepAliveCtx.state !== "closed") {
+      _keepAliveCtx.close().catch(() => {});
+      _keepAliveCtx = null;
+    }
+  } catch {}
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      _keepAliveCtx?.resume?.().catch(() => {});
+      if (broadcastState?.livekit) {
+        broadcastState.room?.startAudio?.().catch(() => {});
+        broadcastState.soloRoom?.startAudio?.().catch(() => {});
+      }
+      if (listeningState?.livekit) {
+        listeningState.room?.startAudio?.().catch(() => {});
+        listeningState.audioElement?.play?.().catch(() => {});
+      }
+    }
+  });
+}
+
+export async function setBroadcastMicMuted(muted) {
+  if (!broadcastState) return false;
+  try {
+    if (broadcastState.livekit && broadcastState.audioTrack) {
+      if (muted) await broadcastState.audioTrack.mute();
+      else await broadcastState.audioTrack.unmute();
+      broadcastState.micMuted = !!muted;
+      return broadcastState.micMuted;
+    }
+    if (broadcastState.stream) {
+      broadcastState.stream.getAudioTracks().forEach((t) => { t.enabled = !muted; });
+      broadcastState.micMuted = !!muted;
+      return broadcastState.micMuted;
+    }
+  } catch (err) {
+    console.warn("[broadcast] Mute toggle error:", err.message);
+  }
+  return !!broadcastState.micMuted;
+}
+
+export function isBroadcastMicMuted() {
+  return !!broadcastState?.micMuted;
 }
 
 let _preparedBroadcast = null;
@@ -307,7 +420,8 @@ export async function startBroadcast(
         broadcasterName: nameToUse,
       });
 
-      broadcastState = { livekit: true, room, soloRoom: null, adminGuestAudioEls, audioTrack, recorder, chunks, startedAt, broadcasterName: nameToUse, recordedBytes: 0 };
+      broadcastState = { livekit: true, room, soloRoom: null, adminGuestAudioEls, audioTrack, recorder, chunks, startedAt, broadcasterName: nameToUse, recordedBytes: 0, micMuted: false };
+      startBackgroundKeepAlive(_currentBroadcastTitle, nameToUse);
 
       // Connect private solo room in the background so Go Live finishes immediately!
       fetchLiveKitToken("solo-listener", nameToUse, "solo")
@@ -463,6 +577,8 @@ export async function stopBroadcast() {
       try { await room?.disconnect(); } catch {}
       await emitWithAck("livekitEndBroadcast", { adminSecret: window.__kgcAdminToken || ADMIN_SECRET });
       broadcastState = null;
+      stopBackgroundKeepAlive();
+      window.__updateMediaSession?.("KIM Churches Radio", "Offline", false);
       console.log("[broadcast] LiveKit broadcast stopped");
       prepareBroadcastConnection(broadcasterName || "Pastor Stephen Kimbowa");
       return;
@@ -853,6 +969,7 @@ export async function startSpeaking(mode = "everyone") {
         dtx: true,
       });
       guestSpeakerState = { livekit: true, room, audioTrack, mode };
+      startBackgroundKeepAlive("Speaking Live", "KIM Churches Radio");
       console.log("[speaker] LiveKit guest speaking started in mode:", mode);
       return guestSpeakerState;
     }
@@ -934,6 +1051,7 @@ export async function stopSpeaking() {
       try { audioTrack?.stop(); } catch {}
       try { await room?.disconnect(); } catch {}
       guestSpeakerState = null;
+      stopBackgroundKeepAlive();
       console.log("[speaker] LiveKit speaking stopped");
       return;
     }

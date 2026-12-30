@@ -373,6 +373,9 @@
         <div class="np-label" id="npLabel">Now Playing</div>
         <div class="np-title" id="npTitle">Offline</div>
         <div class="np-meta" id="npBroadcaster">No active broadcast</div>
+        <button id="returnToLiveBtn" onclick="returnToLiveBroadcast()" style="display:none;margin-top:8px;padding:7px 14px;border-radius:20px;background:rgba(220,38,38,0.1);border:1px solid rgba(220,38,38,0.35);color:var(--red-live);font-size:12px;font-weight:700;cursor:pointer;align-items:center;gap:6px;font-family:var(--font-body)">
+          <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red-live)"></span> Return to Live Broadcast
+        </button>
       </div>
       <div class="controls" style="gap:30px">
         <button class="ctrl-btn" id="rewindBtn" onclick="skipTime(-10)" title="Rewind 10s" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;min-height:auto;min-width:auto">
@@ -503,9 +506,10 @@
         <div class="admin-sub">Admin access only</div>
         <div class="go-live-card">
           <div class="gl-status"><div class="gl-dot" id="adminDot"></div><span class="gl-label" id="adminStatusLabel">Ready to broadcast</span></div>
-          <div class="gl-preview">
-            <div class="mic-icon"><svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg></div>
-            <div class="preview-label">Microphone ready</div>
+          <div class="gl-preview" id="adminMicCard" onclick="toggleBroadcastMicMute()" style="transition:all 0.2s">
+            <div class="mic-icon" id="adminMicIcon"><svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg></div>
+            <div class="preview-label" id="adminMicLabel">Microphone ready</div>
+            <div id="adminMicSub" style="display:none;font-size:11px;color:var(--cream3);text-align:center">Tap to pause mic (drink water, cough, off-mic break)</div>
             <div class="audio-viz" id="adminViz">
               <span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span>
             </div>
@@ -601,7 +605,7 @@
 
 <script type="module">
 
-import { startBroadcast, stopBroadcast, prepareBroadcastConnection, startListening, stopListening, hasListeningSession, unlockListeningAudio, getLiveRecordingSizeBytes, setupChatListeners, setupListenerUpdates, setupBroadcastListeners, getSocket, requestToSpeak, cancelSpeakRequest, startSpeaking, stopSpeaking, consumeGuestSpeaker, stopGuestConsumer } from './src/main.js';
+import { startBroadcast, stopBroadcast, prepareBroadcastConnection, setBroadcastMicMuted, isBroadcastMicMuted, startListening, stopListening, hasListeningSession, unlockListeningAudio, getLiveRecordingSizeBytes, setupChatListeners, setupListenerUpdates, setupBroadcastListeners, getSocket, requestToSpeak, cancelSpeakRequest, startSpeaking, stopSpeaking, consumeGuestSpeaker, stopGuestConsumer } from './src/main.js';
 
 const isSameOriginHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.startsWith('192.168.') || window.location.hostname === 'radio.gospelmentors.org' || window.location.hostname === 'kgcradio.onrender.com';
 const SERVER_URL = window.__KGC_SERVER_URL ?? (isSameOriginHost ? '' : 'https://radio.gospelmentors.org');
@@ -611,6 +615,9 @@ let isAdmin = false;
 let isListening = false;
 let isBroadcasting = false;
 let isLiveBroadcastActive = false;
+let isPlayingArchive = false;
+let liveBroadcastTitleSaved = '';
+let liveBroadcasterSaved = '';
 let broadcastStartTime = null;
 let broadcastDurationInterval = null;
 let speakState = 'idle';
@@ -674,16 +681,10 @@ function joinApp() {
     onBroadcastStart: async ({ producerId, title, broadcasterName: bName }) => {
       console.log('[ui] Broadcast available:', producerId);
       isLiveBroadcastActive = true;
-      broadcastTitle = title || 'Live Broadcast';
-      broadcasterName = bName || 'Pastor Stephen Kimbowa';
-
-      const npTitle = document.getElementById('npTitle');
-      if (npTitle) npTitle.textContent = broadcastTitle;
-
-      const npBroadcaster = document.getElementById('npBroadcaster');
-      if (npBroadcaster) npBroadcaster.textContent = broadcasterName + ' · Live';
-      const npLabel = document.getElementById('npLabel');
-      if (npLabel) npLabel.textContent = 'Broadcasting';
+      liveBroadcastTitleSaved = title || 'Live Broadcast';
+      liveBroadcasterSaved = bName || 'Pastor Stephen Kimbowa';
+      broadcastTitle = liveBroadcastTitleSaved;
+      broadcasterName = liveBroadcasterSaved;
 
       const liveBadge = document.getElementById('liveBadge');
       if (liveBadge) liveBadge.style.display = 'inline-flex';
@@ -693,6 +694,22 @@ function joinApp() {
       const micBtnLive = document.getElementById('micRequestBtn');
       micBtnLive.disabled = false;
       micBtnLive.style.display = isBroadcasting ? 'none' : '';
+
+      // If listener is currently listening to an Archive sermon, let them finish and offer Return to Live
+      if (isPlayingArchive) {
+        updateReturnToLiveButton();
+        showToast('Live broadcast started — tap "Return to Live" anytime', 4000);
+        return;
+      }
+
+      const npTitle = document.getElementById('npTitle');
+      if (npTitle) npTitle.textContent = broadcastTitle;
+
+      const npBroadcaster = document.getElementById('npBroadcaster');
+      if (npBroadcaster) npBroadcaster.textContent = broadcasterName + ' · Live';
+      const npLabel = document.getElementById('npLabel');
+      if (npLabel) npLabel.textContent = 'Broadcasting';
+      updateReturnToLiveButton();
 
       if (isListening) {
         await stopListening().catch(() => {});
@@ -724,21 +741,26 @@ function joinApp() {
     onBroadcastEnd: ({ sessionId, reason }) => {
       console.log('[ui] Broadcast ended');
       isLiveBroadcastActive = false;
+      liveBroadcastTitleSaved = '';
+      liveBroadcasterSaved = '';
       broadcastTitle = '';
       broadcasterName = '';
+      updateReturnToLiveButton();
 
-      if (document.getElementById('npTitle')) document.getElementById('npTitle').textContent = 'Offline';
-      if (document.getElementById('npBroadcaster')) document.getElementById('npBroadcaster').textContent = 'No active broadcast';
-      if (document.getElementById('npLabel')) document.getElementById('npLabel').textContent = 'Now Playing';
+      if (!isPlayingArchive) {
+        if (document.getElementById('npTitle')) document.getElementById('npTitle').textContent = 'Offline';
+        if (document.getElementById('npBroadcaster')) document.getElementById('npBroadcaster').textContent = 'No active broadcast';
+        if (document.getElementById('npLabel')) document.getElementById('npLabel').textContent = 'Now Playing';
+      }
 
-      if (isListening || document.getElementById('audioPlayer')?.srcObject) {
+      if (!isPlayingArchive && (isListening || document.getElementById('audioPlayer')?.srcObject)) {
         stopListening().catch(() => {});
+        isListening = false;
+        const playIcon = document.getElementById('playIcon');
+        if (playIcon) playIcon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
       }
       stopSpeaking().catch(() => {});
       speakState = 'idle';
-      isListening = false;
-      const playIcon = document.getElementById('playIcon');
-      if (playIcon) playIcon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
       updateChatLabel();
       document.getElementById('liveBadge').style.display = 'none';
       const tabLive = document.getElementById('tab-live');
@@ -875,11 +897,25 @@ function joinApp() {
   const audioPlayer = document.getElementById('audioPlayer');
   audioPlayer.addEventListener('ended', () => {
     isListening = false;
+    isPlayingArchive = false;
+    audioPlayer.removeAttribute('src');
+    updatePlayingSermonIndicators(null);
     updateChatLabel();
     const playIcon = document.getElementById('playIcon');
     if (playIcon) playIcon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
     const npTitle = document.getElementById('npTitle');
-    if (npTitle) npTitle.textContent = 'Offline';
+    const npBroadcaster = document.getElementById('npBroadcaster');
+    const npLabel = document.getElementById('npLabel');
+    if (isLiveBroadcastActive) {
+      if (npTitle) npTitle.textContent = liveBroadcastTitleSaved || 'Live Broadcast';
+      if (npBroadcaster) npBroadcaster.textContent = (liveBroadcasterSaved || 'Pastor Stephen Kimbowa') + ' · Live';
+      if (npLabel) npLabel.textContent = 'Broadcasting';
+    } else {
+      if (npTitle) npTitle.textContent = 'Offline';
+      if (npBroadcaster) npBroadcaster.textContent = 'No active broadcast';
+      if (npLabel) npLabel.textContent = 'Now Playing';
+    }
+    updateReturnToLiveButton();
   });
 
   if (isAdmin) {
@@ -1344,8 +1380,13 @@ async function loadArchive() {
 
       card.addEventListener('click', async (e) => {
         if (e.target.closest('.sermon-btn')) return;
+        if (isAdmin && isBroadcasting) {
+          showToast('Cannot play archive sermons while you are broadcasting live');
+          return;
+        }
         const ap = document.getElementById('audioPlayer');
 
+        isPlayingArchive = true;
         await stopListening().catch(() => {});
         // Must clear srcObject first — browser ignores ap.src when srcObject is set (WebRTC remnant)
         ap.srcObject = null;
@@ -1370,6 +1411,7 @@ async function loadArchive() {
         const playPromise = ap.play();
         if (playPromise !== undefined) {
           playPromise.catch(err => {
+            if (err.name === 'AbortError') return;
             console.error('Playback error:', err);
             showToast('Failed to play sermon');
           });
@@ -1394,6 +1436,7 @@ async function loadArchive() {
 
         // Switch to Live tab
         switchTab('live');
+        updateReturnToLiveButton();
 
         updatePlayingSermonIndicators(sermon.key);
       });
@@ -1848,6 +1891,7 @@ async function handlePlay() {
       await stopListening();
       isListening = false;
       updateChatLabel();
+      updateReturnToLiveButton();
       icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
     }
   } catch (err) {
@@ -2014,8 +2058,116 @@ function resetBroadcastUI() {
   if (dot) dot.classList.remove('live');
   if (lbl) { lbl.textContent = 'Ready to broadcast'; lbl.classList.remove('live'); }
   if (viz) viz.innerHTML = '<span style="background:rgba(201,168,76,0.3);border-radius:2px;width:4px;height:6px"></span>'.repeat(5);
+  updateAdminMicCardUI(false, false);
   const npLabel = document.getElementById('npLabel');
   if (npLabel) npLabel.textContent = 'Now Playing';
+}
+
+function updateReturnToLiveButton() {
+  const btn = document.getElementById('returnToLiveBtn');
+  if (!btn) return;
+  if (isLiveBroadcastActive && !isBroadcasting && (isPlayingArchive || !isListening)) {
+    btn.style.display = 'inline-flex';
+  } else {
+    btn.style.display = 'none';
+  }
+}
+
+async function returnToLiveBroadcast() {
+  if (!isLiveBroadcastActive || isBroadcasting) return;
+  const ap = document.getElementById('audioPlayer');
+  try {
+    ap.pause();
+    ap.removeAttribute('src');
+    ap.load();
+  } catch {}
+  isPlayingArchive = false;
+  updatePlayingSermonIndicators(null);
+
+  const npTitle = document.getElementById('npTitle');
+  const npBroadcaster = document.getElementById('npBroadcaster');
+  const npLabel = document.getElementById('npLabel');
+  if (npTitle) npTitle.textContent = liveBroadcastTitleSaved || broadcastTitle || 'Live Broadcast';
+  if (npBroadcaster) npBroadcaster.textContent = (liveBroadcasterSaved || broadcasterName || 'Pastor Stephen Kimbowa') + ' · Live';
+  if (npLabel) npLabel.textContent = 'Broadcasting';
+
+  try {
+    const ls = await startListening('#audioPlayer');
+    if (ls?.autoplayBlocked) await unlockListeningAudio();
+    isListening = true;
+    const playIcon = document.getElementById('playIcon');
+    if (playIcon) playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
+    updateChatLabel();
+    updateReturnToLiveButton();
+  } catch (err) {
+    showToast('Could not rejoin live stream: ' + err.message);
+  }
+}
+
+function updateAdminMicCardUI(live, muted) {
+  const card = document.getElementById('adminMicCard');
+  const label = document.getElementById('adminMicLabel');
+  const sub = document.getElementById('adminMicSub');
+  const icon = document.getElementById('adminMicIcon');
+  const micOnEl = document.getElementById('micOnIndicator');
+  if (!card || !label) return;
+
+  if (!live) {
+    card.style.cursor = 'default';
+    card.style.borderColor = 'rgba(255,255,255,0.03)';
+    card.style.background = 'var(--dark4)';
+    label.textContent = 'Microphone ready';
+    label.style.color = '';
+    if (sub) sub.style.display = 'none';
+    if (icon) {
+      icon.style.background = '';
+      icon.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>';
+    }
+    return;
+  }
+
+  card.style.cursor = 'pointer';
+  if (sub) sub.style.display = 'block';
+  if (muted) {
+    card.style.borderColor = 'rgba(220,38,38,0.5)';
+    card.style.background = 'rgba(220,38,38,0.08)';
+    label.textContent = 'Mic Muted — Tap to Unmute';
+    label.style.color = 'var(--red-live)';
+    if (sub) sub.textContent = 'Listeners hear silence — tap when ready to speak';
+    if (icon) {
+      icon.style.background = 'rgba(220,38,38,0.16)';
+      icon.innerHTML = '<svg viewBox="0 0 24 24" style="fill:none;stroke:var(--red-live);stroke-width:2"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 005.12 2.12M15 9.34V4a3 3 0 00-5.94-.6"/><path d="M17 16.95A7 7 0 015 12v-2m14 0v2a7 7 0 01-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>';
+    }
+    if (micOnEl) {
+      micOnEl.style.background = 'rgba(220,38,38,0.12)';
+      micOnEl.style.borderColor = 'rgba(220,38,38,0.4)';
+      micOnEl.style.color = 'var(--red-live)';
+      micOnEl.textContent = '🔇 Microphone MUTED — tap Mute button above to resume';
+    }
+  } else {
+    card.style.borderColor = 'rgba(168,76,162,0.45)';
+    card.style.background = 'rgba(168,76,162,0.08)';
+    label.textContent = 'Mic Live — Tap to Mute';
+    label.style.color = 'var(--gold)';
+    if (sub) sub.textContent = 'Tap to pause mic (drink water, cough, off-mic break)';
+    if (icon) {
+      icon.style.background = 'rgba(168,76,162,0.18)';
+      icon.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>';
+    }
+    if (micOnEl) {
+      micOnEl.style.background = 'rgba(0,180,80,0.15)';
+      micOnEl.style.borderColor = 'rgba(0,180,80,0.4)';
+      micOnEl.style.color = '#4caf50';
+      micOnEl.textContent = '🎤 Microphone is ON — people can hear you';
+    }
+  }
+}
+
+async function toggleBroadcastMicMute() {
+  if (!isBroadcasting) return;
+  const muted = await setBroadcastMicMuted(!isBroadcastMicMuted());
+  updateAdminMicCardUI(true, muted);
+  showToast(muted ? '🔇 Mic muted (off-mic)' : '🎤 Mic live again');
 }
 
 async function handleGoLive() {
@@ -2094,6 +2246,7 @@ async function handleGoLive() {
         btn.parentNode.insertBefore(micOnEl, btn.nextSibling);
       }
       micOnEl.style.display = 'block';
+      updateAdminMicCardUI(true, false);
       dot.classList.add('live');
       lbl.textContent = 'Pastor Stephen Kimbowa';
       lbl.classList.add('live');
@@ -2132,6 +2285,7 @@ async function handleGoLive() {
       lbl.textContent = 'Ready to broadcast';
       lbl.classList.remove('live');
       viz.innerHTML = '<span style="background:rgba(201,168,76,0.3);border-radius:2px;width:4px;height:6px"></span>'.repeat(5);
+      updateAdminMicCardUI(false, false);
       const npLabel = document.getElementById('npLabel');
       if (npLabel) npLabel.textContent = 'Now Playing';
     }
@@ -2694,6 +2848,8 @@ window.setChatPause = setChatPause;
 window.unbanFromChat = unbanFromChat;
 window.handleMicRequest = handleMicRequest;
 window.handleGoLive = handleGoLive;
+window.toggleBroadcastMicMute = toggleBroadcastMicMute;
+window.returnToLiveBroadcast = returnToLiveBroadcast;
 window.toggleMuteSpeaker = toggleMuteSpeaker;
 window.skipTime = skipTime;
 window.closeInstallBanner = () => { const b = document.getElementById('installBanner'); if(b) b.style.display = 'none'; }

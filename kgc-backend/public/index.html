@@ -325,7 +325,7 @@
   #categoryModal .cat-save-btn:disabled{background:var(--cream3);cursor:not-allowed}
   #mainContent{flex:1 1 0 !important;min-height:0}
 </style>
-  <script type="module" crossorigin src="/assets/index-BhuRubDP.js"></script>
+  <script type="module" crossorigin src="/assets/index-BYAdP0xv.js"></script>
 </head>
 
 <body>
@@ -374,6 +374,9 @@
         <div class="np-label" id="npLabel">Now Playing</div>
         <div class="np-title" id="npTitle">Offline</div>
         <div class="np-meta" id="npBroadcaster">No active broadcast</div>
+        <button id="returnToLiveBtn" onclick="returnToLiveBroadcast()" style="display:none;margin-top:8px;padding:7px 14px;border-radius:20px;background:rgba(220,38,38,0.1);border:1px solid rgba(220,38,38,0.35);color:var(--red-live);font-size:12px;font-weight:700;cursor:pointer;align-items:center;gap:6px;font-family:var(--font-body)">
+          <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red-live)"></span> Return to Live Broadcast
+        </button>
       </div>
       <div class="controls" style="gap:30px">
         <button class="ctrl-btn" id="rewindBtn" onclick="skipTime(-10)" title="Rewind 10s" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;min-height:auto;min-width:auto">
@@ -504,9 +507,10 @@
         <div class="admin-sub">Admin access only</div>
         <div class="go-live-card">
           <div class="gl-status"><div class="gl-dot" id="adminDot"></div><span class="gl-label" id="adminStatusLabel">Ready to broadcast</span></div>
-          <div class="gl-preview">
-            <div class="mic-icon"><svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg></div>
-            <div class="preview-label">Microphone ready</div>
+          <div class="gl-preview" id="adminMicCard" onclick="toggleBroadcastMicMute()" style="transition:all 0.2s">
+            <div class="mic-icon" id="adminMicIcon"><svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg></div>
+            <div class="preview-label" id="adminMicLabel">Microphone ready</div>
+            <div id="adminMicSub" style="display:none;font-size:11px;color:var(--cream3);text-align:center">Tap to pause mic (drink water, cough, off-mic break)</div>
             <div class="audio-viz" id="adminViz">
               <span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span><span style="height:6px"></span>
             </div>
