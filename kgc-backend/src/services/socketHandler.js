@@ -10,16 +10,54 @@
 
 const mediasoupManager = require("./mediasoupManager");
 const broadcastState = require("./broadcastState");
+const analytics = require("./analytics");
+const { sendNotificationToAdmins } = require("./pushNotifications");
+const { isAdmin } = require("./adminAuth");
+const { listSermons } = require("./storage");
 const { startRecording, stopRecording } = require("./recorder");
 const mediasoupConfig = require("../config/mediasoup");
 
-const ADMIN_SECRET = process.env.ADMIN_SECRET || "";
-const TOKEN_SECRET = process.env.ADMIN_TOKEN_SECRET || "change_this_token_secret";
-const TOKEN_TTL_MS = 8 * 60 * 60 * 1000;
-const crypto = require("crypto");
 const { RoomServiceClient } = require("livekit-server-sdk");
 
 let _broadcasterGraceTimer = null;
+let _cachedCatalogSermons = [];
+let _catalogFetchedAt = 0;
+let _analyticsPushTimer = null;
+
+async function getCatalogSermons() {
+  if (Date.now() - _catalogFetchedAt < 60000 && _cachedCatalogSermons.length > 0) {
+    return _cachedCatalogSermons;
+  }
+  try {
+    const res = await listSermons({ limit: 100 });
+    _cachedCatalogSermons = res?.sermons || [];
+    _catalogFetchedAt = Date.now();
+  } catch {}
+  return _cachedCatalogSermons;
+}
+
+async function emitAdminAnalytics(io, targetSocket = null) {
+  const hostSockets = targetSocket
+    ? [targetSocket]
+    : Array.from(io.sockets.sockets.values()).filter((s) => s.data?.isHost);
+  if (hostSockets.length === 0) return;
+
+  const onlineListeners = broadcastState.getListeners().filter((l) => !l.isHost);
+  const sermonsList = await getCatalogSermons();
+  const snapshot = analytics.getSnapshot({
+    sermonsList,
+    onlineListeners,
+    isLive: broadcastState.state.isLive,
+  });
+  hostSockets.forEach((s) => s.emit("adminAnalyticsUpdate", snapshot));
+}
+
+function scheduleAdminAnalyticsPush(io, delayMs = 600) {
+  clearTimeout(_analyticsPushTimer);
+  _analyticsPushTimer = setTimeout(() => {
+    emitAdminAnalytics(io).catch(() => {});
+  }, delayMs);
+}
 
 async function isLiveKitBroadcasterStillActive() {
   try {
@@ -37,25 +75,9 @@ async function isLiveKitBroadcasterStillActive() {
   }
 }
 
-function verifyAdminToken(token) {
-  if (!token) return false;
-  const parts = token.split(".");
-  if (parts.length !== 2) return false;
-  try {
-    const payload = Buffer.from(parts[0], "base64").toString("utf-8");
-    const expectedSig = crypto.createHmac("sha256", TOKEN_SECRET).update(payload).digest("hex");
-    if (parts[1].length !== expectedSig.length) return false;
-    if (!crypto.timingSafeEqual(Buffer.from(parts[1]), Buffer.from(expectedSig))) return false;
-    const { ts } = JSON.parse(payload);
-    return (Date.now() - ts) < TOKEN_TTL_MS;
-  } catch { return false; }
-}
-
-function isAdmin(tokenOrSecret) {
-  return tokenOrSecret === ADMIN_SECRET || verifyAdminToken(tokenOrSecret);
-}
-
 module.exports = function setupSocket(io) {
+  analytics.setChangeListener(() => scheduleAdminAnalyticsPush(io, 500));
+
   io.on("connection", (socket) => {
     console.log(`[socket] Connected: ${socket.id}`);
 
@@ -247,6 +269,36 @@ module.exports = function setupSocket(io) {
         count: broadcastState.getListeners().length,
         listeners: broadcastState.getListeners(),
       });
+
+      const nonHostListeners = broadcastState.getListeners().filter((l) => !l.isHost);
+      analytics.recordListenerJoin({
+        clientId: socket.data.clientId,
+        isHost: isHostUser,
+        onlineNonHostCount: nonHostListeners.length,
+      });
+
+      const audienceAlert = analytics.evaluateAudienceMilestone({
+        onlineListeners: nonHostListeners,
+        isLive: broadcastState.state.isLive,
+      });
+      if (audienceAlert) {
+        Array.from(io.sockets.sockets.values())
+          .filter((s) => s.data?.isHost)
+          .forEach((s) => s.emit("adminAudienceAlert", audienceAlert));
+        sendNotificationToAdmins({
+          title: `${audienceAlert.count} Listeners Online — Go Live!`,
+          body: audienceAlert.message,
+          url: process.env.FRONTEND_URL || "https://radio.gospelmentors.org",
+          milestone: audienceAlert.milestone,
+          count: audienceAlert.count,
+        }).catch(console.error);
+      }
+
+      if (isHostUser) {
+        emitAdminAnalytics(io, socket).catch(() => {});
+      } else {
+        scheduleAdminAnalyticsPush(io, 300);
+      }
 
       // Tell the joining listener about any active broadcast
       const { isLive } = broadcastState.getStatus();
@@ -853,6 +905,49 @@ module.exports = function setupSocket(io) {
       callback(broadcastState.getStatus());
     });
 
+    // ─── Archive analytics tracking ─────────────────────────────────────────
+    socket.on("archiveListenStart", ({ key, title, duration, clientId }) => {
+      if (!key) return;
+      analytics.startArchiveListen({
+        socketId: socket.id,
+        key,
+        title,
+        duration,
+        name: socket.data.name || "Listener",
+        clientId: clientId || socket.data.clientId || socket.id,
+      });
+    });
+
+    socket.on("archiveListenProgress", ({ key, title, currentTime, duration, clientId }) => {
+      if (!key) return;
+      analytics.updateArchiveProgress({
+        socketId: socket.id,
+        key,
+        title,
+        currentTime,
+        duration,
+        name: socket.data.name || "Listener",
+        clientId: clientId || socket.data.clientId || socket.id,
+      });
+    });
+
+    socket.on("archiveListenStop", () => {
+      analytics.stopArchiveListen(socket.id);
+    });
+
+    socket.on("sermonShared", ({ key, title }) => {
+      if (!key) return;
+      analytics.recordShare(key, title);
+    });
+
+    socket.on("adminGetAnalytics", async ({ adminSecret } = {}, callback) => {
+      if (!isAdmin(adminSecret) && !socket.data.isHost) {
+        return callback?.({ error: "Unauthorized" });
+      }
+      await emitAdminAnalytics(io, socket);
+      callback?.({ success: true });
+    });
+
     // ─── Check if broadcast is available ──────────────────────────────────────
     socket.on("checkBroadcastAvailable", (_, callback) => {
       const status = broadcastState.getStatus();
@@ -861,6 +956,7 @@ module.exports = function setupSocket(io) {
 
     // ─── Disconnect cleanup ───────────────────────────────────────────────────
     socket.on("disconnect", () => {
+      analytics.stopArchiveListen(socket.id);
       // Close all transports for this socket
       const transports = broadcastState.state.transports.get(socket.id);
 
@@ -946,6 +1042,7 @@ module.exports = function setupSocket(io) {
             count: broadcastState.getListeners().length,
             listeners: broadcastState.getListeners(),
           });
+          scheduleAdminAnalyticsPush(io, 300);
         }
 
         // If a speaker disconnects, remove them from active speakers

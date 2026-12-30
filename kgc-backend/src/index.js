@@ -10,6 +10,8 @@ const { spawnSync } = require("child_process");
 
 const { startWorkers } = require("./services/mediasoupManager");
 const { initPersistentChat } = require("./services/broadcastState");
+const { initAnalytics } = require("./services/analytics");
+const { isAdminRequest } = require("./services/adminAuth");
 const setupSocket = require("./services/socketHandler");
 const sermonRoutes = require("./routes/sermons");
 const { saveSubscription, removeSubscription, sendNotificationToAll } = require("./services/pushNotifications");
@@ -29,6 +31,7 @@ async function main() {
   if (!fs.existsSync(recordingsDir))
     fs.mkdirSync(recordingsDir, { recursive: true });
   await initPersistentChat();
+  await initAnalytics();
 
   if (!isLiveKitMode) {
     // Validate FFmpeg exists before booting mediasoup recorder
@@ -93,8 +96,9 @@ async function main() {
   fastify.post("/api/push/subscribe", async (req, reply) => {
     const subscription = req.body;
     if (!subscription?.endpoint) return reply.code(400).send({ error: "Invalid subscription" });
-    saveSubscription(subscription);
-    reply.code(201).send({ ok: true });
+    const role = isAdminRequest(req) ? "admin" : "listener";
+    saveSubscription(subscription, role);
+    reply.code(201).send({ ok: true, role });
   });
 
   fastify.post("/api/push/unsubscribe", async (req, reply) => {
@@ -104,8 +108,8 @@ async function main() {
   });
 
   fastify.post("/api/push/notify-live", async (req, reply) => {
-    const { adminSecret, title, message, countdown } = req.body;
-    if (adminSecret !== process.env.ADMIN_SECRET) return reply.code(403).send({ error: "Forbidden" });
+    if (!isAdminRequest(req)) return reply.code(403).send({ error: "Forbidden" });
+    const { title, message, countdown } = req.body || {};
     const payload = {
       title: title || "KIM Churches Radio",
       body: message || "Admin is now live!",
@@ -117,8 +121,7 @@ async function main() {
   });
 
   fastify.post("/api/push/cancel-live", async (req, reply) => {
-    const { adminSecret } = req.body;
-    if (adminSecret !== process.env.ADMIN_SECRET) return reply.code(403).send({ error: "Forbidden" });
+    if (!isAdminRequest(req)) return reply.code(403).send({ error: "Forbidden" });
     const { stopRecording } = require("./services/recorder");
     // Stop recording and discard — don't upload
     try { await stopRecording(null, true); } catch {}

@@ -4,6 +4,8 @@
 
 const { uploadToR2, listSermons, deleteSermon, updateSermonTitle, updateLatestSermonCategory, getPresignedUrl, getStreamUrl, getSermonObject } = require('../services/storage')
 const broadcastState = require('../services/broadcastState')
+const analytics = require('../services/analytics')
+const { generateToken, verifyToken } = require('../services/adminAuth')
 const { getRecordingSize } = require('../services/recorder')
 const { AccessToken } = require('livekit-server-sdk')
 const crypto = require('crypto')
@@ -44,30 +46,6 @@ function buildDownloadBaseName(key, metadata = {}, lastModified = null, queryNam
 
 const ADMIN_PIN = process.env.ADMIN_PIN || ''
 const ADMIN_SECRET = process.env.ADMIN_SECRET || 'dev_secret_change_me'
-const TOKEN_SECRET = process.env.ADMIN_TOKEN_SECRET || 'change_this_token_secret'
-const TOKEN_TTL_MS = 8 * 60 * 60 * 1000 // 8 hours
-
-// ─── Token helpers ────────────────────────────────────────────────────────────
-function generateToken() {
-  const payload = JSON.stringify({ ts: Date.now() })
-  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('hex')
-  return Buffer.from(payload).toString('base64') + '.' + sig
-}
-
-function verifyToken(token) {
-  if (!token) return false
-  const parts = token.split('.')
-  if (parts.length !== 2) return false
-  try {
-    const payload = Buffer.from(parts[0], 'base64').toString('utf-8')
-    const expectedSig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('hex')
-    if (!crypto.timingSafeEqual(Buffer.from(parts[1]), Buffer.from(expectedSig))) return false
-    const { ts } = JSON.parse(payload)
-    return (Date.now() - ts) < TOKEN_TTL_MS
-  } catch {
-    return false
-  }
-}
 
 module.exports = async function sermonRoutes(fastify) {
 
@@ -243,6 +221,9 @@ module.exports = async function sermonRoutes(fastify) {
       const baseName = buildDownloadBaseName(key, obj.Metadata, obj.LastModified, req.query?.name)
       const inline = req.query?.inline === '1'
       const disposition = inline ? 'inline' : 'attachment'
+      if (!inline) {
+        analytics.recordDownload(key, baseName, req.ip)
+      }
 
       if (req.query?.format === 'original') {
         const origExt = path.extname(key) || '.opus'
@@ -351,6 +332,39 @@ module.exports = async function sermonRoutes(fastify) {
       if (!title?.trim()) return reply.code(400).send({ error: 'Title required' })
       await updateSermonTitle(key, title.trim())
       return { success: true }
+    } catch (err) {
+      reply.code(500).send({ error: err.message })
+    }
+  })
+
+  // POST /api/sermons/:encodedKey/share — track a sermon share
+  fastify.post('/sermons/:encodedKey/share', async (req, reply) => {
+    try {
+      const key = Buffer.from(req.params.encodedKey, 'base64').toString('utf-8')
+      const title = (req.body?.title || '').trim()
+      analytics.recordShare(key, title)
+      return { success: true }
+    } catch (err) {
+      reply.code(500).send({ error: err.message })
+    }
+  })
+
+  // GET /api/admin/analytics — full admin analytics snapshot
+  fastify.get('/admin/analytics', {
+    preHandler: requireAdmin,
+  }, async (_req, reply) => {
+    try {
+      let sermonsList = []
+      try {
+        const res = await listSermons({ limit: 100 })
+        sermonsList = res?.sermons || []
+      } catch {}
+      const onlineListeners = broadcastState.getListeners().filter((l) => !l.isHost)
+      return analytics.getSnapshot({
+        sermonsList,
+        onlineListeners,
+        isLive: broadcastState.state.isLive,
+      })
     } catch (err) {
       reply.code(500).send({ error: err.message })
     }
