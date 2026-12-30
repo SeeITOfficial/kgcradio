@@ -175,6 +175,27 @@ function showAutoplayBlocked(_audioElement) {
   }
 }
 
+let _preparedBroadcast = null;
+export async function prepareBroadcastConnection(broadcasterName = "Pastor Stephen Kimbowa") {
+  try {
+    const lk = await getLiveKitConfig();
+    if (!lk.enabled) return null;
+    if (_preparedBroadcast && Date.now() - _preparedBroadcast.createdAt < 4 * 60 * 1000) {
+      return _preparedBroadcast;
+    }
+    const { token, url } = await fetchLiveKitToken("broadcaster", broadcasterName);
+    const room = new Room({ adaptiveStream: false, dynacast: false });
+    if (typeof room.prepareConnection === "function") {
+      room.prepareConnection(url, token);
+    }
+    _preparedBroadcast = { room, token, url, createdAt: Date.now() };
+    return _preparedBroadcast;
+  } catch (err) {
+    console.warn("[broadcast] Pre-warm skipped:", err.message);
+    return null;
+  }
+}
+
 let _currentBroadcastTitle = "Live Broadcast";
 
 export async function startBroadcast(
@@ -185,13 +206,36 @@ export async function startBroadcast(
   try {
     const lk = await getLiveKitConfig();
     if (lk.enabled) {
-      const availabilityCheck = await emitWithAck("checkBroadcastAvailable");
+      const nameToUse = broadcasterName || "Pastor Stephen Kimbowa";
+
+      // Run availability check, microphone capture, and token fetch (if not pre-warmed) in PARALLEL
+      const usePrepared =
+        _preparedBroadcast &&
+        _preparedBroadcast.room?.state === "disconnected" &&
+        Date.now() - _preparedBroadcast.createdAt < 4 * 60 * 1000;
+
+      const prepared = usePrepared ? _preparedBroadcast : null;
+      _preparedBroadcast = null;
+
+      const [availabilityCheck, audioTrack, tokenInfo] = await Promise.all([
+        emitWithAck("checkBroadcastAvailable"),
+        createLocalAudioTrack({
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        }),
+        prepared
+          ? Promise.resolve({ token: prepared.token, url: prepared.url })
+          : fetchLiveKitToken("broadcaster", nameToUse),
+      ]);
+
       if (availabilityCheck.isLive) {
+        audioTrack.stop();
         throw new Error("A broadcast is already in progress. Please wait for it to end.");
       }
 
-      const { token, url } = await fetchLiveKitToken("broadcaster", broadcasterName || "Pastor Stephen Kimbowa");
-      const room = new Room({ adaptiveStream: false, dynacast: false });
+      const { token, url } = tokenInfo;
+      const room = prepared?.room || new Room({ adaptiveStream: false, dynacast: false });
       const adminGuestAudioEls = new Map();
 
       const attachAdminGuestTrack = async (targetRoom, track, participant) => {
@@ -231,33 +275,6 @@ export async function startBroadcast(
       await room.connect(url, token);
       try { await room.startAudio(); } catch {}
 
-      // Also join private solo room so Pastor hears "Allow Solo" guests privately
-      let soloRoom = null;
-      try {
-        const { token: soloToken, url: soloUrl } = await fetchLiveKitToken("solo-listener", broadcasterName || "Pastor Stephen Kimbowa", "solo");
-        soloRoom = new Room({ adaptiveStream: false, dynacast: false });
-        soloRoom.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
-          attachAdminGuestTrack(soloRoom, track, participant);
-        });
-        soloRoom.on(RoomEvent.TrackUnsubscribed, detachAdminGuestTrack);
-        await soloRoom.connect(soloUrl, soloToken);
-        try { await soloRoom.startAudio(); } catch {}
-        soloRoom.remoteParticipants.forEach((p) => {
-          p.trackPublications.forEach((pub) => {
-            if (pub.track && pub.kind === Track.Kind.Audio) {
-              attachAdminGuestTrack(soloRoom, pub.track, p);
-            }
-          });
-        });
-      } catch (soloErr) {
-        console.warn("[broadcast] Solo room listener failed:", soloErr.message);
-      }
-
-      const audioTrack = await createLocalAudioTrack({
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      });
       await room.localParticipant.publishTrack(audioTrack, {
         audioPreset: { maxBitrate: 32000 },
         dtx: true,
@@ -273,7 +290,12 @@ export async function startBroadcast(
           ? "audio/webm;codecs=opus"
           : "audio/webm";
         recorder = new MediaRecorder(recStream, { mimeType, audioBitsPerSecond: 32000 });
-        recorder.ondataavailable = (e) => { if (e.data?.size > 0) chunks.push(e.data); };
+        recorder.ondataavailable = (e) => {
+          if (e.data?.size > 0) {
+            chunks.push(e.data);
+            if (broadcastState) broadcastState.recordedBytes = (broadcastState.recordedBytes || 0) + e.data.size;
+          }
+        };
         recorder.start(5000);
       } catch (recErr) {
         console.warn("[broadcast] Browser MediaRecorder unavailable:", recErr.message);
@@ -282,18 +304,37 @@ export async function startBroadcast(
       await emitWithAck("livekitStartBroadcast", {
         adminSecret: window.__kgcAdminToken || ADMIN_SECRET,
         title: _currentBroadcastTitle,
-        broadcasterName: broadcasterName || "Pastor Stephen Kimbowa",
+        broadcasterName: nameToUse,
       });
 
-      broadcastState = { livekit: true, room, soloRoom, adminGuestAudioEls, audioTrack, recorder, chunks, startedAt, broadcasterName, recordedBytes: 0 };
-      if (recorder) {
-        recorder.ondataavailable = (e) => {
-          if (e.data?.size > 0) {
-            chunks.push(e.data);
-            if (broadcastState) broadcastState.recordedBytes = (broadcastState.recordedBytes || 0) + e.data.size;
+      broadcastState = { livekit: true, room, soloRoom: null, adminGuestAudioEls, audioTrack, recorder, chunks, startedAt, broadcasterName: nameToUse, recordedBytes: 0 };
+
+      // Connect private solo room in the background so Go Live finishes immediately!
+      fetchLiveKitToken("solo-listener", nameToUse, "solo")
+        .then(async ({ token: soloToken, url: soloUrl }) => {
+          if (!broadcastState?.livekit) return;
+          const soloRoom = new Room({ adaptiveStream: false, dynacast: false });
+          soloRoom.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
+            attachAdminGuestTrack(soloRoom, track, participant);
+          });
+          soloRoom.on(RoomEvent.TrackUnsubscribed, detachAdminGuestTrack);
+          await soloRoom.connect(soloUrl, soloToken);
+          if (!broadcastState?.livekit) {
+            try { await soloRoom.disconnect(); } catch {}
+            return;
           }
-        };
-      }
+          broadcastState.soloRoom = soloRoom;
+          try { await soloRoom.startAudio(); } catch {}
+          soloRoom.remoteParticipants.forEach((p) => {
+            p.trackPublications.forEach((pub) => {
+              if (pub.track && pub.kind === Track.Kind.Audio) {
+                attachAdminGuestTrack(soloRoom, pub.track, p);
+              }
+            });
+          });
+        })
+        .catch((soloErr) => console.warn("[broadcast] Solo room listener failed:", soloErr.message));
+
       console.log("[broadcast] LiveKit broadcast started");
       return broadcastState;
     }
@@ -423,6 +464,7 @@ export async function stopBroadcast() {
       await emitWithAck("livekitEndBroadcast", { adminSecret: window.__kgcAdminToken || ADMIN_SECRET });
       broadcastState = null;
       console.log("[broadcast] LiveKit broadcast stopped");
+      prepareBroadcastConnection(broadcasterName || "Pastor Stephen Kimbowa");
       return;
     }
 
@@ -1048,6 +1090,7 @@ export function stopGuestConsumer(producerId) {
 }
 
 initSocket();
+getLiveKitConfig();
 
 export function setupChatListeners(messageCallback, extraCallbacks = {}) {
   const { onChatPause, onChatError, onChatBannedList } = extraCallbacks;

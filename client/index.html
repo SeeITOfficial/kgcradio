@@ -601,7 +601,7 @@
 
 <script type="module">
 
-import { startBroadcast, stopBroadcast, startListening, stopListening, hasListeningSession, unlockListeningAudio, getLiveRecordingSizeBytes, setupChatListeners, setupListenerUpdates, setupBroadcastListeners, getSocket, requestToSpeak, cancelSpeakRequest, startSpeaking, stopSpeaking, consumeGuestSpeaker, stopGuestConsumer } from './src/main.js';
+import { startBroadcast, stopBroadcast, prepareBroadcastConnection, startListening, stopListening, hasListeningSession, unlockListeningAudio, getLiveRecordingSizeBytes, setupChatListeners, setupListenerUpdates, setupBroadcastListeners, getSocket, requestToSpeak, cancelSpeakRequest, startSpeaking, stopSpeaking, consumeGuestSpeaker, stopGuestConsumer } from './src/main.js';
 
 const isSameOriginHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.startsWith('192.168.') || window.location.hostname === 'radio.gospelmentors.org' || window.location.hostname === 'kgcradio.onrender.com';
 const SERVER_URL = window.__KGC_SERVER_URL ?? (isSameOriginHost ? '' : 'https://radio.gospelmentors.org');
@@ -646,6 +646,7 @@ function joinApp() {
   if (isAdmin) {
     document.getElementById('tab-admin').style.display = '';
     document.getElementById('nav-admin').style.display = '';
+    prepareBroadcastConnection(userName || 'Pastor Stephen Kimbowa');
   }
 
   startWaveform();
@@ -884,6 +885,7 @@ function joinApp() {
   if (isAdmin) {
     document.getElementById('tab-admin').style.display = '';
     document.getElementById('nav-admin').style.display = '';
+    prepareBroadcastConnection(userName || 'Pastor Stephen Kimbowa');
   }
 
   const searchBar = document.querySelector('.search-bar');
@@ -2041,6 +2043,7 @@ async function handleGoLive() {
       if (metaEl) metaEl.textContent = broadcasterName;
       if (labelEl) labelEl.textContent = 'Broadcasting';
 
+      btn.textContent = 'CONNECTING...';
       await startBroadcast(broadcastTitle, broadcasterName);
       isBroadcasting = true;
       const sb5 = document.getElementById('schedBtn5'); if (sb5) sb5.disabled = true;
@@ -2135,6 +2138,8 @@ async function handleGoLive() {
   } catch (err) {
     console.error('Broadcast error:', err.message);
     isBroadcasting = false;
+    if (btn) { btn.textContent = 'GO LIVE'; btn.classList.remove('live'); btn.style.background = ''; btn.style.color = ''; }
+    showToast(err.message || 'Could not start broadcast');
     const input = document.getElementById('broadcastTitleInput');
     if (input) input.style.display = '';
     document.getElementById('liveBadge').style.display = 'none';
