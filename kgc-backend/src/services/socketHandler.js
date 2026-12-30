@@ -231,6 +231,7 @@ module.exports = function setupSocket(io) {
       const isHostUser = isAdmin(adminSecret);
       socket.data.clientId = clientId || socket.id;
       socket.data.ip = socketIp;
+      socket.data.name = safeName;
       socket.data.isHost = isHostUser;
       broadcastState.addListener(socket.id, safeName, socket.data.clientId, isHostUser);
 
@@ -274,18 +275,46 @@ module.exports = function setupSocket(io) {
       );
     });
 
-    // ─── Chat message ─────────────────────────────────────────────────────────
-    socket.on("sendMessage", ({ text, clientId, adminSecret }) => {
-      // Allow both listeners and the broadcaster (admin) to send messages
-      const listener = broadcastState.state.listeners.get(socket.id);
+    // ─── Chat message (works both during live broadcasts and when offline) ─────
+    socket.on("sendMessage", ({ text, name, clientId, adminSecret }) => {
+      const socketIp =
+        socket.data.ip ||
+        socket.handshake.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
+        socket.handshake.address;
+      if (broadcastState.isBanned(socketIp) || broadcastState.isBanned(socket.id)) {
+        socket.emit("chatError", { error: "You have been banned" });
+        return;
+      }
+
+      let listener = broadcastState.state.listeners.get(socket.id);
       const isBroadcaster = socket.id === broadcastState.state.broadcaster;
       const isSenderHost = isBroadcaster || !!listener?.isHost || isAdmin(adminSecret) || !!socket.data.isHost;
-      if (!listener && !isSenderHost) return;
+      const senderClientId = clientId || listener?.clientId || socket.data.clientId || socket.id;
+
+      // Recover seamlessly if a listener sends after reconnect/server wake before joinLive finished
+      if (!listener && !isSenderHost) {
+        const fallbackName = (name || socket.data.name || "").trim().slice(0, 40);
+        if (!fallbackName) {
+          socket.emit("chatError", { error: "Please enter your name to send messages" });
+          return;
+        }
+        socket.data.clientId = senderClientId;
+        socket.data.ip = socketIp;
+        socket.data.name = fallbackName;
+        socket.data.isHost = false;
+        broadcastState.addListener(socket.id, fallbackName, senderClientId, false);
+        listener = broadcastState.state.listeners.get(socket.id);
+        io.emit("listenersUpdate", {
+          count: broadcastState.getListeners().length,
+          listeners: broadcastState.getListeners(),
+        });
+      }
+
       const senderName = listener
         ? listener.name
-        : broadcastState.state.broadcasterName || "Pastor";
-      const senderClientId = clientId || listener?.clientId || socket.data.clientId || socket.id;
-      const senderIp = socket.data.ip || socket.handshake.address;
+        : (name || socket.data.name || broadcastState.state.broadcasterName || "Pastor Stephen Kimbowa")
+            .trim()
+            .slice(0, 40);
 
       if (!isSenderHost) {
         const pauseState = broadcastState.getChatPauseStatus();
@@ -293,7 +322,7 @@ module.exports = function setupSocket(io) {
           socket.emit("chatError", { error: "Chat is currently paused by the host" });
           return;
         }
-        if (broadcastState.isChatBanned(senderClientId, senderIp)) {
+        if (broadcastState.isChatBanned(senderClientId, socketIp)) {
           socket.emit("chatError", { error: "You have been banned from sending messages" });
           return;
         }

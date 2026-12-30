@@ -100,11 +100,11 @@
   .listener-count span{color:var(--cream);font-weight:600}
   
   /* CHAT */
-  .chat-section{flex:1;overflow:hidden;display:flex;flex-direction:column;background:var(--dark);border-top:1px solid rgba(255,255,255,0.02);min-height:0}
+  .chat-section{flex:1;overflow:hidden;display:flex;flex-direction:column;background:var(--dark);border-top:1px solid rgba(255,255,255,0.02);min-height:240px}
   .chat-header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px 8px;flex-shrink:0;min-height:44px}
   .chat-label{font-size:11px;color:var(--gold);letter-spacing:0.12em;text-transform:uppercase;font-weight:700}
   .chat-count{font-size:11px;color:var(--cream3)}
-  .messages{flex:1;overflow-y:auto;padding:8px 16px;display:flex;flex-direction:column;gap:10px;min-height:0}
+  .messages{flex:1;overflow-y:auto;padding:8px 16px;display:flex;flex-direction:column;gap:10px;min-height:130px}
   .messages::-webkit-scrollbar{width:3px}
   .messages::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.2);border-radius:2px}
   .msg{display:flex;gap:8px;align-items:flex-start}
@@ -408,11 +408,11 @@
         <div class="messages" id="msgFeed">
         </div>
         <div class="chat-input-row">
-          <input class="chat-input" placeholder="Send a message..." id="chatInput" onkeydown="sendMsg(event)"/>
+          <input class="chat-input" type="text" enterkeyhint="send" placeholder="Send a message..." id="chatInput" onkeydown="sendMsg(event)" onfocus="setTimeout(()=>{this.scrollIntoView({block:'nearest',behavior:'smooth'});const f=document.getElementById('msgFeed');if(f)f.scrollTop=f.scrollHeight;},250)"/>
           <button class="send-btn" id="micRequestBtn" onclick="handleMicRequest()" disabled style="display:none" title="Request to speak">
             <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
           </button>
-          <button class="send-btn" onclick="sendMsg({key:'Enter'})">
+          <button class="send-btn" id="chatSendBtn" type="button" onclick="sendMsg({key:'Enter'})">
             <svg viewBox="0 0 24 24"><path d="M2 12L22 2 12 22 10 13z"/></svg>
           </button>
         </div>
@@ -2467,7 +2467,7 @@ function applyChatPauseUI(status) {
 
   const banner = document.getElementById('chatPauseBanner');
   const inp = document.getElementById('chatInput');
-  const sendBtn = inp?.parentElement?.querySelector('button[onclick*="sendMsg"]');
+  const sendBtn = document.getElementById('chatSendBtn') || inp?.parentElement?.querySelector('button[onclick*="sendMsg"]');
   const adminStateEl = document.getElementById('adminChatPauseState');
   const p5 = document.getElementById('pauseChat5Btn');
   const pLive = document.getElementById('pauseChatLiveBtn');
@@ -2621,14 +2621,19 @@ function showToast(message, duration = 3000) {
 }
 
 function sendMsg(e) {
-  if (e.key !== 'Enter') return;
+  if (e && e.key !== 'Enter' && e.code !== 'Enter' && e.code !== 'NumpadEnter' && e.keyCode !== 13 && e.which !== 13) return;
   const inp = document.getElementById('chatInput');
+  if (!inp || inp.disabled) return;
   const text = inp.value.trim();
   if (!text) return;
 
   const socket = getSocket();
+  if (!socket.connected) {
+    try { socket.connect(); } catch {}
+  }
   socket.emit('sendMessage', {
     text,
+    name: userName || localStorage.getItem('kgcUserName') || 'Listener',
     clientId: myClientId,
     adminSecret: isAdmin ? (window.__kgcAdminToken || sessionStorage.getItem('kgcAdminToken')) : undefined,
   });
