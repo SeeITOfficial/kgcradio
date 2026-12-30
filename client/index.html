@@ -82,6 +82,7 @@
 
   .controls{display:flex;justify-content:center;align-items:center;gap:20px;padding:14px 16px 10px;flex-shrink:0}
   .ctrl-btn{background:none;border:none;cursor:pointer;color:var(--cream3);display:flex;align-items:center;justify-content:center;transition:color 0.2s;min-height:44px;min-width:44px}
+  #schedBtn5:disabled,#schedBtn10:disabled{opacity:0.42;cursor:not-allowed !important;filter:grayscale(0.5);pointer-events:none}
   .ctrl-btn:hover{color:var(--gold)}
   .ctrl-btn svg{width:22px;height:22px}
   .play-btn{width:64px;height:64px;border-radius:50%;background:var(--gold);border:2px solid var(--church-yellow);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 0.15s,background 0.2s;box-shadow:0 6px 20px rgba(168,76,162,0.35);min-height:64px;min-width:64px}
@@ -700,6 +701,7 @@ function joinApp() {
       const micBtnLive = document.getElementById('micRequestBtn');
       micBtnLive.disabled = false;
       micBtnLive.style.display = isBroadcasting ? 'none' : '';
+      updateScheduleButtonsState();
 
       // If listener is currently listening to an Archive sermon, let them finish and offer Return to Live
       if (isPlayingArchive) {
@@ -733,6 +735,7 @@ function joinApp() {
           } else {
             isListening = true;
             updateChatLabel();
+  updateScheduleButtonsState();
             const playIcon = document.getElementById('playIcon');
             if (playIcon) playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
           }
@@ -752,6 +755,7 @@ function joinApp() {
       broadcastTitle = '';
       broadcasterName = '';
       updateReturnToLiveButton();
+      updateScheduleButtonsState();
 
       if (!isPlayingArchive) {
         if (document.getElementById('npTitle')) document.getElementById('npTitle').textContent = 'Offline';
@@ -768,6 +772,7 @@ function joinApp() {
       stopSpeaking().catch(() => {});
       speakState = 'idle';
       updateChatLabel();
+  updateScheduleButtonsState();
       document.getElementById('liveBadge').style.display = 'none';
       const tabLive = document.getElementById('tab-live');
       if (tabLive) { tabLive.style.background = ''; tabLive.style.color = ''; }
@@ -907,6 +912,7 @@ function joinApp() {
     audioPlayer.removeAttribute('src');
     updatePlayingSermonIndicators(null);
     updateChatLabel();
+  updateScheduleButtonsState();
     const playIcon = document.getElementById('playIcon');
     if (playIcon) playIcon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
     const npTitle = document.getElementById('npTitle');
@@ -1425,6 +1431,7 @@ async function loadArchive() {
 
         isListening = true;
         updateChatLabel();
+  updateScheduleButtonsState();
 
         // Update now playing display
         const npTitle = document.getElementById('npTitle');
@@ -1846,11 +1853,13 @@ async function handlePlay() {
         await ap.play();
         isListening = true;
         updateChatLabel();
+  updateScheduleButtonsState();
         icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
       } else {
         ap.pause();
         isListening = false;
         updateChatLabel();
+  updateScheduleButtonsState();
         icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
       }
       return;
@@ -1864,6 +1873,7 @@ async function handlePlay() {
         if (unlocked) {
           isListening = true;
           updateChatLabel();
+  updateScheduleButtonsState();
           icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
         } else {
           showToast('Tap Play again to start audio');
@@ -1892,11 +1902,13 @@ async function handlePlay() {
       }
       isListening = true;
       updateChatLabel();
+  updateScheduleButtonsState();
       icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
     } else {
       await stopListening();
       isListening = false;
       updateChatLabel();
+  updateScheduleButtonsState();
       updateReturnToLiveButton();
       icon.innerHTML = '<polygon points="6,3 20,12 6,21" fill="var(--dark)"/>';
     }
@@ -1967,13 +1979,29 @@ let scheduleTimer = null;
 let scheduleInterval = null;
 let scheduleEndTime = null;
 
+function updateScheduleButtonsState() {
+  const isScheduled = !!(scheduleTimer || scheduleInterval);
+  const disabled = isBroadcasting || isLiveBroadcastActive || isScheduled;
+  const reason = (isBroadcasting || isLiveBroadcastActive) ? 'Disabled while broadcast is live' : '';
+  ['schedBtn5', 'schedBtn10'].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.disabled = disabled;
+    btn.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+    btn.title = reason;
+  });
+}
+
 function scheduleAutoLive(minutes) {
+  if (isBroadcasting || isLiveBroadcastActive) {
+    showToast('Broadcast is already live');
+    updateScheduleButtonsState();
+    return;
+  }
   if (scheduleTimer || scheduleInterval) { cancelScheduledLive(); return; }
   scheduleEndTime = Date.now() + minutes * 60 * 1000;
   sendLiveNotification(minutes);
   document.getElementById('schedCountdownDisplay').style.display = 'block';
-  document.getElementById('schedBtn5').disabled = true;
-  document.getElementById('schedBtn10').disabled = true;
   function tick() {
     const remaining = Math.max(0, scheduleEndTime - Date.now());
     const m = Math.floor(remaining / 60000);
@@ -1983,14 +2011,14 @@ function scheduleAutoLive(minutes) {
     if (remaining <= 0) {
       clearInterval(scheduleInterval); scheduleInterval = null; scheduleTimer = null;
       document.getElementById('schedCountdownDisplay').style.display = 'none';
-      document.getElementById('schedBtn5').disabled = false;
-      document.getElementById('schedBtn10').disabled = false;
+      updateScheduleButtonsState();
       handleGoLive();
     }
   }
   tick();
   scheduleInterval = setInterval(tick, 1000);
   scheduleTimer = setTimeout(() => {}, minutes * 60 * 1000);
+  updateScheduleButtonsState();
 }
 
 function cancelScheduledLive() {
@@ -1999,8 +2027,7 @@ function cancelScheduledLive() {
   scheduleTimer = null; scheduleInterval = null; scheduleEndTime = null;
   const d = document.getElementById('schedCountdownDisplay');
   if (d) d.style.display = 'none';
-  const b5 = document.getElementById('schedBtn5'); if (b5) b5.disabled = false;
-  const b10 = document.getElementById('schedBtn10'); if (b10) b10.disabled = false;
+  updateScheduleButtonsState();
 }
 
 let cancelLiveTimeout = null;
@@ -2050,6 +2077,7 @@ function resetBroadcastUI() {
   const onAirCard = document.getElementById('onAirCard');
   const micBtn = document.getElementById('micRequestBtn');
   updateChatLabel();
+  updateScheduleButtonsState();
   const input = document.getElementById('broadcastTitleInput');
   if (input) { input.style.display = ''; input.value = ''; }
   if (window.__kgcWakeLock) { try { window.__kgcWakeLock.release(); } catch {} window.__kgcWakeLock = null; }
@@ -2104,6 +2132,7 @@ async function returnToLiveBroadcast() {
     const playIcon = document.getElementById('playIcon');
     if (playIcon) playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="var(--dark)"/><rect x="14" y="4" width="4" height="16" fill="var(--dark)"/>';
     updateChatLabel();
+  updateScheduleButtonsState();
     updateReturnToLiveButton();
   } catch (err) {
     showToast('Could not rejoin live stream: ' + err.message);
@@ -2204,11 +2233,12 @@ async function handleGoLive() {
       btn.textContent = 'CONNECTING...';
       await startBroadcast(broadcastTitle, broadcasterName);
       isBroadcasting = true;
-      const sb5 = document.getElementById('schedBtn5'); if (sb5) sb5.disabled = true;
-      const sb10 = document.getElementById('schedBtn10'); if (sb10) sb10.disabled = true;
+      cancelScheduledLive();
+      updateScheduleButtonsState();
       sendLiveNotification(0).catch(() => {});
       showCancelLiveBanner();
       updateChatLabel();
+  updateScheduleButtonsState();
       const el = document.getElementById('broadcastTitleInput');
       if (el) el.style.display = 'none';
       let wakeLock = null;
@@ -2261,10 +2291,10 @@ async function handleGoLive() {
     } else {
       await stopBroadcast();
       isBroadcasting = false;
-      const rsb5 = document.getElementById('schedBtn5'); if (rsb5) rsb5.disabled = false;
-      const rsb10 = document.getElementById('schedBtn10'); if (rsb10) rsb10.disabled = false;
+      updateScheduleButtonsState();
       const micOffEl = document.getElementById('micOnIndicator'); if (micOffEl) micOffEl.style.display = 'none';
       updateChatLabel();
+  updateScheduleButtonsState();
       const input = document.getElementById('broadcastTitleInput');
       if (input) input.style.display = '';
       if (input) input.value = '';
@@ -2298,6 +2328,7 @@ async function handleGoLive() {
   } catch (err) {
     console.error('Broadcast error:', err.message);
     isBroadcasting = false;
+    updateScheduleButtonsState();
     if (btn) { btn.textContent = 'GO LIVE'; btn.classList.remove('live'); btn.style.background = ''; btn.style.color = ''; }
     showToast(err.message || 'Could not start broadcast');
     const input = document.getElementById('broadcastTitleInput');
