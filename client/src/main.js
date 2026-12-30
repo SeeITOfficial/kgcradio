@@ -1351,3 +1351,7 @@ window.getSocket = getSocket;
 window.__getListeningState = () => listeningState;
 window.__getBroadcastState = () => broadcastState;
 window.__getGuestSpeakerState = () => guestSpeakerState;
+window.__getBroadcastAudioTrack = () => {
+  if (broadcastState?.livekit) return broadcastState.audioTrack?.mediaStreamTrack || null;
+  return broadcastState?.stream?.getAudioTracks?.()[0] || null;
+};

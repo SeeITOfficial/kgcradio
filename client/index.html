@@ -67,7 +67,7 @@
   .church-name{font-family:var(--font-display);font-size:28px;color:#FFFFFF;margin:6px 0 2px;line-height:1.05;font-weight:700}
   .church-sub{font-size:12px;color:rgba(255,255,255,0.82);letter-spacing:0.08em;text-transform:uppercase;margin:0 0 8px;font-weight:500}
 
-  .waveform-area{position:relative;height:36px;overflow:hidden;margin:0;padding:0;margin-top:6px;flex-shrink:0}
+  .waveform-area{position:relative;height:44px;overflow:hidden;margin:0;padding:0;margin-top:8px;flex-shrink:0}
   .waveform-area canvas{width:100%;height:100%;display:block}
 
   .now-playing{padding:10px 16px 8px;flex-shrink:0}
@@ -2641,101 +2641,149 @@ function startWaveform() {
   const ctx = canvas.getContext('2d');
   const audioEl = document.getElementById('audioPlayer');
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  const containerWidth = canvas.parentElement?.clientWidth || 400;
-  const W = containerWidth, H = 36;
-  canvas.width = W; canvas.height = H;
-  const bars = Math.floor(W / 6);
-  const bw = W / bars;
+
+  let W = 400;
+  const H = 44;
+  let bars = 48;
+  let bw = W / bars;
+  let levels = new Array(bars).fill(0);
+
+  function resizeCanvas() {
+    const containerWidth = canvas.parentElement?.clientWidth || 380;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = containerWidth;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bars = Math.max(28, Math.floor(W / 7));
+    bw = W / bars;
+    if (levels.length !== bars) levels = new Array(bars).fill(0);
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
   let audioCtx = null;
   let sourceNode = null;
+  let connectedTrackId = null;
   let analyser = null;
-  let timeData = null;
-  const levels = new Array(bars).fill(0);
+  let freqData = null;
+
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  function getActiveMediaTrack() {
+    if (isBroadcasting && typeof window.__getBroadcastAudioTrack === 'function') {
+      return window.__getBroadcastAudioTrack();
+    }
+    if (audioEl?.srcObject instanceof MediaStream) {
+      return audioEl.srcObject.getAudioTracks()[0] || null;
+    }
+    return null;
+  }
 
   function ensureAnalyser() {
-    if (!AudioCtx || !audioEl) return false;
-    // Never call createMediaElementSource on iOS/WebKit or WebRTC MediaStreams — it can silence playback.
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (isIOS) return false;
-    if (analyser && timeData) return true;
+    if (!AudioCtx || isIOS) return false;
+    const track = getActiveMediaTrack();
+    if (!track || track.readyState !== 'live') return false;
+    if (analyser && freqData && connectedTrackId === track.id) return true;
 
     try {
-      if (audioEl.srcObject instanceof MediaStream && audioEl.srcObject.getAudioTracks().length > 0) {
-        audioCtx = audioCtx || new AudioCtx();
-        if (!sourceNode) sourceNode = audioCtx.createMediaStreamSource(audioEl.srcObject);
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 1024;
-        analyser.smoothingTimeConstant = 0.75;
-        sourceNode.connect(analyser);
-        timeData = new Uint8Array(analyser.fftSize);
-        return true;
+      audioCtx = audioCtx || new AudioCtx();
+      if (sourceNode) {
+        try { sourceNode.disconnect(); } catch {}
+        sourceNode = null;
       }
-      return false;
-    } catch (err) {
+      sourceNode = audioCtx.createMediaStreamSource(new MediaStream([track]));
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
+      sourceNode.connect(analyser);
+      freqData = new Uint8Array(analyser.frequencyBinCount);
+      connectedTrackId = track.id;
+      return true;
+    } catch {
       return false;
     }
   }
 
-  function drawFlatBars() {
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    const grad = ctx.createLinearGradient(0, 0, W, 0);
+    grad.addColorStop(0, 'rgba(242, 210, 27, 0.25)');
+    grad.addColorStop(0.25, 'rgba(255, 255, 255, 0.95)');
+    grad.addColorStop(0.5, 'rgba(242, 210, 27, 1)');
+    grad.addColorStop(0.75, 'rgba(255, 255, 255, 0.95)');
+    grad.addColorStop(1, 'rgba(242, 210, 27, 0.25)');
+    ctx.strokeStyle = grad;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(2.2, Math.min(3.4, bw * 0.45));
+
+    const micMutedNow = isBroadcasting && isBroadcastMicMuted();
+    const activeTrack = getActiveMediaTrack();
+    const hasLiveSignal = !micMutedNow && (
+      (isBroadcasting && !!activeTrack) ||
+      (isListening && (!!activeTrack || !!audioEl?.getAttribute('src')))
+    );
+
+    const half = bars / 2;
+    if (hasLiveSignal && ensureAnalyser()) {
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      analyser.getByteFrequencyData(freqData);
+      // Focus on speech spectrum (bins 1..48) and mirror symmetrically from center
+      const usableBins = Math.min(48, freqData.length);
+      for (let i = 0; i < bars; i++) {
+        const distFromCenter = Math.abs(i - half) / half;
+        const binIdx = Math.min(usableBins - 1, Math.floor(distFromCenter * usableBins));
+        const raw = freqData[binIdx] / 255;
+        const envelope = 1 - distFromCenter * 0.35;
+        const energy = Math.min(1, Math.pow(raw, 0.85) * 1.35 * envelope);
+        levels[i] = Math.max(energy, levels[i] * 0.80);
+      }
+    } else if (hasLiveSignal) {
+      // Organic multi-harmonic speech cadence fallback (iOS Safari / Archive MP3)
+      const t = Date.now() / 1000;
+      const syllable = Math.max(0.15, 0.55 + 0.45 * Math.sin(t * 5.2) * Math.cos(t * 2.3));
+      for (let i = 0; i < bars; i++) {
+        const distFromCenter = Math.abs(i - half) / half;
+        const harmonic =
+          0.45 * Math.sin(t * 7.5 + i * 0.55) +
+          0.35 * Math.cos(t * 11.3 - i * 0.9) +
+          0.20 * Math.sin(t * 17.1 + i * 1.4);
+        const target = Math.max(0.08, Math.min(1, (0.38 + harmonic * 0.42) * syllable * (1.1 - distFromCenter * 0.55)));
+        levels[i] = Math.max(target, levels[i] * 0.78);
+      }
+    } else {
+      // Quiet idle/muted breath
+      const t = Date.now() / 900;
+      for (let i = 0; i < bars; i++) {
+        const idle = 0.05 + 0.03 * Math.sin(t + i * 0.35);
+        levels[i] = Math.max(idle, levels[i] * 0.84);
+      }
+    }
+
     for (let i = 0; i < bars; i++) {
       const x = i * bw + bw / 2;
-      const h = 6;
+      const h = 4 + levels[i] * (H - 8);
+      ctx.globalAlpha = hasLiveSignal ? (0.45 + levels[i] * 0.55) : 0.35;
       ctx.beginPath();
       ctx.moveTo(x, H / 2 - h / 2);
       ctx.lineTo(x, H / 2 + h / 2);
       ctx.stroke();
     }
-  }
+    ctx.globalAlpha = 1;
 
-  function draw() {
-    ctx.clearRect(0,0,W,H);
-    const grad = ctx.createLinearGradient(0,0,W,0);
-    grad.addColorStop(0,'rgba(255,255,255,0)');
-    grad.addColorStop(0.3,'rgba(255,255,255,0.85)');
-    grad.addColorStop(0.7,'rgba(255,255,255,0.85)');
-    grad.addColorStop(1,'rgba(255,255,255,0)');
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = 1.5;
-
-    const hasLiveAudio = (isListening || isBroadcasting) && (!!audioEl?.srcObject || !!audioEl?.src);
-    if (ensureAnalyser() && hasLiveAudio) {
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(() => {});
+    // Drive Admin Studio 5-bar meter with real voice energy when live
+    const adminViz = document.getElementById('adminViz');
+    if (adminViz && isBroadcasting) {
+      const spans = adminViz.children;
+      for (let s = 0; s < spans.length; s++) {
+        const sampleIdx = Math.min(bars - 1, Math.floor(((s + 1) / (spans.length + 1)) * bars));
+        const px = micMutedNow ? 4 : Math.round(4 + levels[sampleIdx] * 18);
+        spans[s].style.height = px + 'px';
+        spans[s].style.background = micMutedNow ? 'rgba(220,38,38,0.4)' : 'var(--church-yellow)';
+        spans[s].style.animation = 'none';
       }
-      analyser.getByteTimeDomainData(timeData);
-      const step = Math.max(1, Math.floor(timeData.length / bars));
-
-      for (let i = 0; i < bars; i++) {
-        const x = i * bw + bw / 2;
-        const start = i * step;
-        const end = Math.min(timeData.length, start + step);
-        let sum = 0;
-        for (let j = start; j < end; j++) {
-          sum += Math.abs((timeData[j] - 128) / 128);
-        }
-        const avg = end > start ? sum / (end - start) : 0;
-        const boosted = Math.min(1, avg * 3.2);
-        levels[i] = Math.max(boosted, levels[i] * 0.86);
-        const h = 5 + levels[i] * 30;
-        ctx.beginPath();
-        ctx.moveTo(x, H / 2 - h / 2);
-        ctx.lineTo(x, H / 2 + h / 2);
-        ctx.stroke();
-      }
-    } else if (hasLiveAudio) {
-      const t = Date.now() / 220;
-      for (let i = 0; i < bars; i++) {
-        const x = i * bw + bw / 2;
-        const wave = 0.5 + 0.5 * Math.sin(t + i * 0.45);
-        const h = 6 + wave * 18;
-        ctx.beginPath();
-        ctx.moveTo(x, H / 2 - h / 2);
-        ctx.lineTo(x, H / 2 + h / 2);
-        ctx.stroke();
-      }
-    } else {
-      for (let i = 0; i < bars; i++) levels[i] = 0;
-      drawFlatBars();
     }
 
     requestAnimationFrame(draw);
