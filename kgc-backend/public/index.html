@@ -54,8 +54,9 @@
   .tab{flex:1;padding:12px 18px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-align:center;cursor:pointer;color:var(--cream3);text-transform:uppercase;border-bottom:3px solid transparent;transition:all 0.3s;position:relative;white-space:nowrap;height:62px;display:flex;align-items:center;justify-content:center}
   .tab.active{color:var(--gold);border-bottom-color:var(--gold)}
   
-  .view{display:none;flex-direction:column;flex:1 1 0;overflow-y:auto;overflow-x:hidden;min-height:0;width:100%;padding-bottom:8px}
-  .view.active{display:flex}
+  .view{display:none;flex-direction:column;flex:1 1 0;overflow-y:auto;overflow-x:hidden;min-height:0;width:100%;padding-bottom:8px;touch-action:pan-y}
+  .view.active{display:flex;animation:viewEnter 0.16s ease-out}
+  @keyframes viewEnter{from{opacity:0.7;transform:translateX(8px)}to{opacity:1;transform:translateX(0)}}
   
   /* LIVE VIEW */
   .live-header{background:linear-gradient(155deg,#160C16 0%,#6E2B6B 55%,#A84CA2 100%);padding:calc(20px + var(--safe-top)) 16px 10px 16px;border-bottom:2px solid var(--church-yellow);flex-shrink:0;color:#FFFFFF}
@@ -324,7 +325,7 @@
   #categoryModal .cat-save-btn:disabled{background:var(--cream3);cursor:not-allowed}
   #mainContent{flex:1 1 0 !important;min-height:0}
 </style>
-  <script type="module" crossorigin src="/assets/index-DbYmSIhT.js"></script>
+  <script type="module" crossorigin src="/assets/index-7Lnb_gHx.js"></script>
 </head>
 
 <body>

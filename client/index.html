@@ -54,8 +54,9 @@
   .tab{flex:1;padding:12px 18px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-align:center;cursor:pointer;color:var(--cream3);text-transform:uppercase;border-bottom:3px solid transparent;transition:all 0.3s;position:relative;white-space:nowrap;height:62px;display:flex;align-items:center;justify-content:center}
   .tab.active{color:var(--gold);border-bottom-color:var(--gold)}
   
-  .view{display:none;flex-direction:column;flex:1 1 0;overflow-y:auto;overflow-x:hidden;min-height:0;width:100%;padding-bottom:8px}
-  .view.active{display:flex}
+  .view{display:none;flex-direction:column;flex:1 1 0;overflow-y:auto;overflow-x:hidden;min-height:0;width:100%;padding-bottom:8px;touch-action:pan-y}
+  .view.active{display:flex;animation:viewEnter 0.16s ease-out}
+  @keyframes viewEnter{from{opacity:0.7;transform:translateX(8px)}to{opacity:1;transform:translateX(0)}}
   
   /* LIVE VIEW */
   .live-header{background:linear-gradient(155deg,#160C16 0%,#6E2B6B 55%,#A84CA2 100%);padding:calc(20px + var(--safe-top)) 16px 10px 16px;border-bottom:2px solid var(--church-yellow);flex-shrink:0;color:#FFFFFF}
@@ -894,8 +895,25 @@ function joinApp() {
   }
 }
 
+let currentTab = 'live';
+
+function getAvailableTabs() {
+  return isAdmin ? ['live', 'archive', 'sunday', 'admin'] : ['live', 'archive', 'sunday'];
+}
+
+function stepTab(direction) {
+  const tabs = getAvailableTabs();
+  const idx = tabs.indexOf(currentTab);
+  if (idx === -1) return;
+  const nextIdx = idx + direction;
+  if (nextIdx >= 0 && nextIdx < tabs.length) {
+    switchTab(tabs[nextIdx]);
+  }
+}
+
 function switchTab(tab, tabEl, navId) {
   if (tab === 'admin' && !isAdmin) return;
+  currentTab = tab;
 
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -2396,6 +2414,8 @@ window.cancelLiveNow = cancelLiveNow;
 // Expose functions to global scope so onclick handlers can access them
 window.joinApp = joinApp;
 window.switchTab = switchTab;
+window.stepTab = stepTab;
+window.getAvailableTabs = getAvailableTabs;
 window.showAdminLogin = showAdminLogin;
 window.hideAdminLogin = hideAdminLogin;
 window.tryAdminLogin = tryAdminLogin;
@@ -2413,6 +2433,47 @@ document.addEventListener('keydown', function(e) {
     joinApp();
   }
 });
+
+// Swipe left/right (touch) and horizontal two-finger scroll (trackpad) to switch tabs
+(function setupHorizontalTabSwipe() {
+  const mc = document.getElementById('mainContent');
+  if (!mc) return;
+
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchStartTime = 0;
+  let ignoreTouch = false;
+
+  mc.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { ignoreTouch = true; return; }
+    const target = e.target;
+    ignoreTouch = !!(target && target.closest('.filter-chips, .tabs, input, textarea, select'));
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    touchStartTime = Date.now();
+  }, { passive: true });
+
+  mc.addEventListener('touchend', (e) => {
+    if (ignoreTouch || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    const dt = Date.now() - touchStartTime;
+    if (dt < 600 && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      stepTab(dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
+
+  let lastWheelSwitch = 0;
+  mc.addEventListener('wheel', (e) => {
+    if (e.target && e.target.closest('.filter-chips, .tabs')) return;
+    if (Math.abs(e.deltaX) > 35 && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.5) {
+      const now = Date.now();
+      if (now - lastWheelSwitch < 450) return;
+      lastWheelSwitch = now;
+      stepTab(e.deltaX > 0 ? 1 : -1);
+    }
+  }, { passive: true });
+})();
 
 // Service worker registration
 if ('serviceWorker' in navigator) {
