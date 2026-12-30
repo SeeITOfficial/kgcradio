@@ -324,7 +324,7 @@
   #categoryModal .cat-save-btn:disabled{background:var(--cream3);cursor:not-allowed}
   #mainContent{flex:1 1 0 !important;min-height:0}
 </style>
-  <script type="module" crossorigin src="/assets/index-PGwMMr1J.js"></script>
+  <script type="module" crossorigin src="/assets/index-C4IyEDMp.js"></script>
 </head>
 
 <body>
@@ -405,7 +405,7 @@
         </div>
         <div class="chat-input-row">
           <input class="chat-input" placeholder="Send a message..." id="chatInput" onkeydown="sendMsg(event)"/>
-          <button class="send-btn" id="micRequestBtn" onclick="handleMicRequest()">
+          <button class="send-btn" id="micRequestBtn" onclick="handleMicRequest()" disabled style="display:none" title="Request to speak">
             <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
           </button>
           <button class="send-btn" onclick="sendMsg({key:'Enter'})">

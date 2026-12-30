@@ -404,7 +404,7 @@
         </div>
         <div class="chat-input-row">
           <input class="chat-input" placeholder="Send a message..." id="chatInput" onkeydown="sendMsg(event)"/>
-          <button class="send-btn" id="micRequestBtn" onclick="handleMicRequest()">
+          <button class="send-btn" id="micRequestBtn" onclick="handleMicRequest()" disabled style="display:none" title="Request to speak">
             <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
           </button>
           <button class="send-btn" onclick="sendMsg({key:'Enter'})">
@@ -642,7 +642,9 @@ function joinApp() {
   cleanupOldMessages();
 
   const socket = getSocket();
-  document.getElementById('micRequestBtn').style.display = 'none';
+  const micBtnInit = document.getElementById('micRequestBtn');
+  micBtnInit.style.display = 'none';
+  micBtnInit.disabled = true;
 
   setupChatListeners((msg) => {
     renderMessage(msg);
@@ -674,7 +676,9 @@ function joinApp() {
       const tabLive = document.getElementById('tab-live');
       if (tabLive) { tabLive.style.background = 'rgba(224,48,48,0.12)'; tabLive.style.color = 'var(--red-live)'; }
 
-      document.getElementById('micRequestBtn').style.display = '';
+      const micBtnLive = document.getElementById('micRequestBtn');
+      micBtnLive.disabled = false;
+      micBtnLive.style.display = isBroadcasting ? 'none' : '';
 
       if (isListening) {
         await stopListening().catch(() => {});
@@ -725,7 +729,10 @@ function joinApp() {
       document.getElementById('liveBadge').style.display = 'none';
       const tabLive = document.getElementById('tab-live');
       if (tabLive) { tabLive.style.background = ''; tabLive.style.color = ''; }
-      document.getElementById('micRequestBtn').style.display = 'none';
+      const micBtnEnd = document.getElementById('micRequestBtn');
+      micBtnEnd.disabled = true;
+      micBtnEnd.style.display = 'none';
+      micBtnEnd.classList.remove('requested', 'speaking');
       // Clean up any guest speaker audio elements
       document.querySelectorAll('audio[id^="guestAudio_"], audio[id^="lkGuest_"]').forEach(el => {
         try { el.pause(); el.remove(); } catch {}
@@ -1693,6 +1700,10 @@ function skipTime(seconds) {
 
 async function handleMicRequest() {
   const btn = document.getElementById('micRequestBtn');
+  if (!isLiveBroadcastActive && speakState === 'idle') {
+    showToast('Request to speak is only available during a live broadcast');
+    return;
+  }
   if (speakState === 'idle') {
     try {
       // Pre-grant microphone permission on user gesture so mobile browsers allow speaking when approved

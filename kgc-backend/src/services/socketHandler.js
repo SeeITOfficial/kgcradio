@@ -337,6 +337,9 @@ module.exports = function setupSocket(io) {
     // ─── Guest speaker: request to speak ──────────────────────────────────────
     socket.on("requestToSpeak", ({ name }, callback) => {
       try {
+        if (!broadcastState.state.isLive || !broadcastState.state.broadcaster) {
+          return callback?.({ error: "No active live broadcast" });
+        }
         if (broadcastState.isBanned(socket.id)) {
           return callback?.({ error: "You have been banned" });
         }
