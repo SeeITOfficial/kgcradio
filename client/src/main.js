@@ -1,10 +1,15 @@
 ﻿import { io } from "socket.io-client";
 import { Device } from "mediasoup-client";
+import { Room, RoomEvent, Track, createLocalAudioTrack } from "livekit-client";
 
+const isLocalDev =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1" ||
+    window.location.hostname.startsWith("192.168."));
 const SERVER_URL =
-  window.__KGC_SERVER_URL ||
-  import.meta.env.VITE_SERVER_URL ||
-  "https://radio.gospelmentors.org";
+  window.__KGC_SERVER_URL ??
+  (isLocalDev ? "" : import.meta.env.VITE_SERVER_URL || "https://radio.gospelmentors.org");
 const ADMIN_SECRET = import.meta.env.VITE_ADMIN_SECRET;
 if (!ADMIN_SECRET) {
   throw new Error("[KGC] VITE_ADMIN_SECRET is not set. Add it to .env.local and never hardcode it here.");
@@ -14,6 +19,39 @@ let broadcastState = null;
 let listeningState = null;
 let guestSpeakerState = null;
 let resumePlaybackHandler = null;
+
+// ─── LiveKit Cloud helpers ────────────────────────────────────────────────────
+let _lkConfigPromise = null;
+async function getLiveKitConfig() {
+  if (!_lkConfigPromise) {
+    _lkConfigPromise = fetch(`${SERVER_URL}/api/livekit/config`)
+      .then((r) => (r.ok ? r.json() : { enabled: false }))
+      .catch(() => ({ enabled: false }));
+  }
+  return _lkConfigPromise;
+}
+
+async function fetchLiveKitToken(role, name) {
+  const res = await fetch(`${SERVER_URL}/api/livekit/token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(window.__kgcAdminToken ? { "x-admin-token": window.__kgcAdminToken } : {}),
+    },
+    body: JSON.stringify({
+      identity: `${role}-${socket?.id || Date.now()}`,
+      name: name || localStorage.getItem("kgcUserName") || "Listener",
+      role,
+      adminSecret: ADMIN_SECRET,
+      socketId: socket?.id,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || "Failed to get LiveKit token");
+  }
+  return res.json();
+}
 
 // Shared mediasoup Device — created once per page load, reused everywhere.
 // Avoids redundant getRouterRtpCapabilities round-trips on every broadcast/listen/guest call.
@@ -116,15 +154,16 @@ function showAutoplayBlocked(_audioElement) {
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      background: rgba(13, 11, 7, 0.95);
-      border: 1px solid rgba(201, 168, 76, 0.3);
-      border-radius: 8px;
-      padding: 16px 20px;
-      color: #F5F0E8;
+      background: rgba(22, 12, 22, 0.96);
+      border: 2px solid #F2D21B;
+      border-radius: 12px;
+      padding: 16px 22px;
+      color: #FFFFFF;
       font-size: 14px;
-      font-weight: 500;
+      font-weight: 600;
       text-align: center;
       z-index: 9999;
+      box-shadow: 0 10px 30px rgba(168, 76, 162, 0.35);
       font-family: 'DM Sans', sans-serif;
     `;
     toast.textContent = "Tap anywhere to start audio";
@@ -141,6 +180,54 @@ export async function startBroadcast(
 ) {
   _currentBroadcastTitle = title || "Live Broadcast";
   try {
+    const lk = await getLiveKitConfig();
+    if (lk.enabled) {
+      const availabilityCheck = await emitWithAck("checkBroadcastAvailable");
+      if (availabilityCheck.isLive) {
+        throw new Error("A broadcast is already in progress. Please wait for it to end.");
+      }
+
+      const { token, url } = await fetchLiveKitToken("broadcaster", broadcasterName || "Pastor Stephen Kimbowa");
+      const room = new Room({ adaptiveStream: false, dynacast: false });
+      await room.connect(url, token);
+
+      const audioTrack = await createLocalAudioTrack({
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      });
+      await room.localParticipant.publishTrack(audioTrack, {
+        audioPreset: { maxBitrate: 32000 },
+        dtx: true,
+      });
+
+      // Record mic locally in browser for R2 sermon archive
+      let recorder = null;
+      const chunks = [];
+      const startedAt = Date.now();
+      try {
+        const recStream = new MediaStream([audioTrack.mediaStreamTrack]);
+        const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : "audio/webm";
+        recorder = new MediaRecorder(recStream, { mimeType, audioBitsPerSecond: 32000 });
+        recorder.ondataavailable = (e) => { if (e.data?.size > 0) chunks.push(e.data); };
+        recorder.start(5000);
+      } catch (recErr) {
+        console.warn("[broadcast] Browser MediaRecorder unavailable:", recErr.message);
+      }
+
+      await emitWithAck("livekitStartBroadcast", {
+        adminSecret: ADMIN_SECRET,
+        title: _currentBroadcastTitle,
+        broadcasterName: broadcasterName || "Pastor Stephen Kimbowa",
+      });
+
+      broadcastState = { livekit: true, room, audioTrack, recorder, chunks, startedAt, broadcasterName };
+      console.log("[broadcast] LiveKit broadcast started");
+      return broadcastState;
+    }
+
     console.log("[broadcast] Requesting microphone access...");
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const audioTrack = stream.getAudioTracks()[0];
@@ -225,6 +312,42 @@ export async function stopBroadcast() {
 
   try {
     console.log("[broadcast] Stopping broadcast...");
+    if (broadcastState.livekit) {
+      const { room, audioTrack, recorder, chunks, startedAt, broadcasterName } = broadcastState;
+
+      // Stop and upload browser recording to R2 if >= 3 seconds
+      if (recorder && recorder.state !== "inactive") {
+        await new Promise((resolve) => {
+          recorder.onstop = resolve;
+          recorder.stop();
+        });
+      }
+      if (chunks?.length > 0 && Date.now() - startedAt >= 3000) {
+        const blob = new Blob(chunks, { type: recorder?.mimeType || "audio/webm" });
+        const form = new FormData();
+        form.append("title", _currentBroadcastTitle || "Live Broadcast");
+        form.append("speaker", broadcasterName || "Pastor Stephen Kimbowa");
+        const mins = Math.floor((Date.now() - startedAt) / 60000);
+        const secs = Math.floor(((Date.now() - startedAt) % 60000) / 1000);
+        form.append("duration", `${mins}:${String(secs).padStart(2, "0")}`);
+        form.append("file", blob, "sermon.webm");
+        fetch(`${SERVER_URL}/api/sermons/upload`, {
+          method: "POST",
+          headers: {
+            ...(window.__kgcAdminToken ? { "x-admin-token": window.__kgcAdminToken } : { "x-admin-secret": ADMIN_SECRET }),
+          },
+          body: form,
+        }).catch((e) => console.warn("[broadcast] Sermon upload failed:", e.message));
+      }
+
+      try { audioTrack?.stop(); } catch {}
+      try { await room?.disconnect(); } catch {}
+      await emitWithAck("livekitEndBroadcast", { adminSecret: ADMIN_SECRET });
+      broadcastState = null;
+      console.log("[broadcast] LiveKit broadcast stopped");
+      return;
+    }
+
     const { transport, producer, stream } = broadcastState;
 
     if (producer) {
@@ -273,6 +396,54 @@ export async function stopBroadcast() {
 
 export async function startListening(audioElementSelector = "#audioPlayer") {
   try {
+    const lk = await getLiveKitConfig();
+    if (lk.enabled) {
+      const audioElement = document.querySelector(audioElementSelector);
+      if (!audioElement) throw new Error(`Audio element not found: ${audioElementSelector}`);
+
+      const { token, url } = await fetchLiveKitToken("listener");
+      const room = new Room();
+      const mediaStream = new MediaStream();
+
+      room.on(RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind !== Track.Kind.Audio) return;
+        mediaStream.addTrack(track.mediaStreamTrack);
+        audioElement.srcObject = mediaStream;
+        audioElement.play().then(() => {
+          window.__updateMediaSession?.("KIM Churches Live", "Pastor Stephen Kimbowa", true);
+        }).catch((err) => {
+          if (err.name === "NotAllowedError") {
+            showAutoplayBlocked(audioElement);
+            resumePlaybackHandler = () => {
+              audioElement.play().catch(() => {});
+              document.removeEventListener("click", resumePlaybackHandler);
+              document.removeEventListener("touchstart", resumePlaybackHandler);
+              resumePlaybackHandler = null;
+            };
+            document.addEventListener("click", resumePlaybackHandler);
+            document.addEventListener("touchstart", resumePlaybackHandler);
+          }
+        });
+      });
+
+      await room.connect(url, token);
+      // Attach any already-published audio tracks
+      room.remoteParticipants.forEach((p) => {
+        p.trackPublications.forEach((pub) => {
+          if (pub.track && pub.kind === Track.Kind.Audio) {
+            mediaStream.addTrack(pub.track.mediaStreamTrack);
+            audioElement.srcObject = mediaStream;
+            audioElement.play().catch(() => {});
+          }
+        });
+      });
+
+      listeningState = { livekit: true, room, audioElement, stream: mediaStream };
+      window.__updateMediaSession?.("KIM Churches Live", "Pastor Stephen Kimbowa", true);
+      console.log("[listening] LiveKit listening started");
+      return listeningState;
+    }
+
     console.log("[listening] Getting/reusing mediasoup device...");
     const device = await getOrCreateDevice();
 
@@ -332,6 +503,7 @@ export async function startListening(audioElementSelector = "#audioPlayer") {
     try {
       await audioElement.play();
       console.log("[listening] Audio playback started");
+      window.__updateMediaSession?.("KIM Churches Live", "Pastor Stephen Kimbowa", true);
     } catch (err) {
       if (err.name === "NotAllowedError") {
         console.warn(
@@ -379,6 +551,16 @@ export async function stopListening() {
       resumePlaybackHandler = null;
     }
 
+    if (listeningState.livekit) {
+      const { room, audioElement } = listeningState;
+      try { audioElement?.pause(); if (audioElement) audioElement.srcObject = null; } catch {}
+      try { await room?.disconnect(); } catch {}
+      listeningState = null;
+      window.__updateMediaSession?.("KIM Churches Radio", "Offline", false);
+      console.log("[listening] LiveKit listening stopped");
+      return;
+    }
+
     const { consumer, transport, audioElement } = listeningState;
 
     if (audioElement) {
@@ -410,6 +592,7 @@ export async function stopListening() {
     }
 
     listeningState = null;
+    window.__updateMediaSession?.("KIM Churches Radio", "Offline", false);
     console.log("[listening] Listening stopped and cleaned up");
   } catch (err) {
     console.error("[listening] Error during stop:", err.message);
@@ -441,6 +624,25 @@ export async function cancelSpeakRequest() {
 
 export async function startSpeaking() {
   try {
+    const lk = await getLiveKitConfig();
+    if (lk.enabled) {
+      const { token, url } = await fetchLiveKitToken("speaker");
+      const room = new Room();
+      await room.connect(url, token);
+      const audioTrack = await createLocalAudioTrack({
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      });
+      await room.localParticipant.publishTrack(audioTrack, {
+        audioPreset: { maxBitrate: 32000 },
+        dtx: true,
+      });
+      guestSpeakerState = { livekit: true, room, audioTrack };
+      console.log("[speaker] LiveKit guest speaking started");
+      return guestSpeakerState;
+    }
+
     console.log("[speaker] Requesting microphone access...");
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const audioTrack = stream.getAudioTracks()[0];
@@ -513,6 +715,15 @@ export async function stopSpeaking() {
 
   try {
     console.log("[speaker] Stopping speaking session...");
+    if (guestSpeakerState.livekit) {
+      const { room, audioTrack } = guestSpeakerState;
+      try { audioTrack?.stop(); } catch {}
+      try { await room?.disconnect(); } catch {}
+      guestSpeakerState = null;
+      console.log("[speaker] LiveKit speaking stopped");
+      return;
+    }
+
     const { transport, producer, stream } = guestSpeakerState;
 
     if (producer) {

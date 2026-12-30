@@ -218,13 +218,13 @@ module.exports = function setupSocket(io) {
 
       // Tell the joining listener about any active broadcast
       const { isLive } = broadcastState.getStatus();
-      if (isLive && broadcastState.state.producer) {
+      if (isLive && (broadcastState.state.producer || broadcastState.state.livekitMode)) {
         socket.emit("broadcasterStarted", {
-          producerId: broadcastState.state.producer.id,
+          producerId: broadcastState.state.producer?.id || "livekit",
           title: broadcastState.state.broadcastTitle || "Live Broadcast",
           broadcasterName:
             broadcastState.state.listeners.get(broadcastState.state.broadcaster)
-              ?.name || "Pastor Stephen Kimbowa",
+              ?.name || broadcastState.state.broadcasterName || "Pastor Stephen Kimbowa",
         });
       }
 
@@ -295,6 +295,42 @@ module.exports = function setupSocket(io) {
         } catch (err) {
           callback?.({ error: err.message });
         }
+      },
+    );
+
+    // ─── LiveKit Cloud: broadcast lifecycle events ───────────────────────────
+    socket.on(
+      "livekitStartBroadcast",
+      ({ adminSecret, title, broadcasterName }, callback) => {
+        if (!isAdmin(adminSecret)) {
+          return callback?.({ error: "Unauthorized" });
+        }
+        broadcastState.state.livekitMode = true;
+        broadcastState.state.broadcastTitle = title || "Live Broadcast";
+        broadcastState.state.broadcasterName = broadcasterName || "Pastor Stephen Kimbowa";
+        broadcastState.startBroadcast(socket.id);
+
+        socket.broadcast.emit("broadcasterStarted", {
+          producerId: "livekit",
+          title: broadcastState.state.broadcastTitle,
+          broadcasterName: broadcastState.state.broadcasterName,
+        });
+        io.emit("broadcastStatus", broadcastState.getStatus());
+        callback?.({ success: true });
+      },
+    );
+
+    socket.on(
+      "livekitEndBroadcast",
+      ({ adminSecret }, callback) => {
+        if (!isAdmin(adminSecret)) {
+          return callback?.({ error: "Unauthorized" });
+        }
+        broadcastState.state.livekitMode = false;
+        const session = broadcastState.endBroadcast();
+        io.emit("broadcastEnded", { sessionId: session.sessionId });
+        io.emit("broadcastStatus", broadcastState.getStatus());
+        callback?.({ success: true, session });
       },
     );
 

@@ -17,24 +17,31 @@ const PORT = parseInt(process.env.PORT) || 4000;
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:3000";
 
 async function main() {
+  const isLiveKitMode = !!(
+    process.env.LIVEKIT_URL &&
+    process.env.LIVEKIT_API_KEY &&
+    process.env.LIVEKIT_API_SECRET
+  );
+
   // 1. Ensure recordings dir exists
   const recordingsDir = process.env.RECORDINGS_DIR || "./recordings";
   if (!fs.existsSync(recordingsDir))
     fs.mkdirSync(recordingsDir, { recursive: true });
 
-  // Validate FFmpeg exists before booting
-  const ffmpegCheck = spawnSync("ffmpeg", ["-version"]);
+  if (!isLiveKitMode) {
+    // Validate FFmpeg exists before booting mediasoup recorder
+    const ffmpegCheck = spawnSync("ffmpeg", ["-version"]);
+    if (ffmpegCheck.error) {
+      console.error("[boot] FFmpeg is not installed or not in PATH");
+      process.exit(1);
+    }
 
-  if (ffmpegCheck.error) {
-    console.error(
-      "[boot] FFmpeg is not installed or not in PATH"
-    );
-    process.exit(1);
+    // 2. Start mediasoup workers (must happen before any WebRTC)
+    console.log("[boot] Starting mediasoup workers...");
+    await startWorkers();
+  } else {
+    console.log("[boot] LiveKit mode enabled — skipping mediasoup/FFmpeg");
   }
-
-  // 2. Start mediasoup workers (must happen before any WebRTC)
-  console.log("[boot] Starting mediasoup workers...");
-  await startWorkers();
 
   // 3. Boot Fastify
   const fastify = Fastify({
@@ -54,6 +61,16 @@ async function main() {
 
   // 5. Multipart (if you add manual upload later)
   await fastify.register(require("@fastify/multipart"));
+
+  // 5b. Serve built client/dist if present (allows http://localhost:4000 preview without self-signed SSL issues)
+  const path = require("path");
+  const clientDistDir = path.resolve(__dirname, "../../client/dist");
+  if (fs.existsSync(clientDistDir)) {
+    await fastify.register(require("@fastify/static"), {
+      root: clientDistDir,
+      prefix: "/",
+    });
+  }
 
   // 6. API routes — all prefixed with /api
   await fastify.register(sermonRoutes, { prefix: "/api" });

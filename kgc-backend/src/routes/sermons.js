@@ -2,10 +2,13 @@
 // REST endpoints for the sermon archive
 // These are simple HTTP routes — no WebRTC involved
 
-const { listSermons, deleteSermon, updateSermonTitle, getPresignedUrl, getStreamUrl } = require('../services/storage')
+const { uploadToR2, listSermons, deleteSermon, updateSermonTitle, updateLatestSermonCategory, getPresignedUrl, getStreamUrl } = require('../services/storage')
 const broadcastState = require('../services/broadcastState')
 const { getRecordingSize } = require('../services/recorder')
+const { AccessToken } = require('livekit-server-sdk')
 const crypto = require('crypto')
+const fs = require('fs')
+const path = require('path')
 
 const ADMIN_PIN = process.env.ADMIN_PIN || ''
 const ADMIN_SECRET = process.env.ADMIN_SECRET || 'dev_secret_change_me'
@@ -45,6 +48,98 @@ module.exports = async function sermonRoutes(fastify) {
       return reply.code(401).send({ error: 'Invalid PIN' })
     }
     return { token: generateToken() }
+  })
+
+  // GET /api/livekit/config — tells client whether LiveKit Cloud is active
+  fastify.get('/livekit/config', async () => {
+    const enabled = !!(
+      process.env.LIVEKIT_URL &&
+      process.env.LIVEKIT_API_KEY &&
+      process.env.LIVEKIT_API_SECRET
+    )
+    return {
+      enabled,
+      url: enabled ? process.env.LIVEKIT_URL : null,
+      room: 'kgc-live',
+    }
+  })
+
+  // POST /api/livekit/token — mint a LiveKit room token
+  fastify.post('/livekit/token', async (req, reply) => {
+    const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env
+    if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET) {
+      return reply.code(503).send({ error: 'LiveKit is not configured' })
+    }
+
+    const { identity, name, role = 'listener', adminSecret, socketId } = req.body || {}
+    const tokenHeader = req.headers['x-admin-token']
+    const isAdminValid =
+      (tokenHeader && verifyToken(tokenHeader)) ||
+      (adminSecret && (adminSecret === ADMIN_SECRET || verifyToken(adminSecret)))
+
+    if (role === 'broadcaster' && !isAdminValid) {
+      return reply.code(403).send({ error: 'Unauthorized broadcaster' })
+    }
+
+    if (role === 'speaker') {
+      const approved = socketId && broadcastState.state.activeSpeakers.has(socketId)
+      if (!approved && !isAdminValid) {
+        return reply.code(403).send({ error: 'Not an approved speaker' })
+      }
+    }
+
+    const canPublish = role === 'broadcaster' || role === 'speaker'
+    const safeIdentity = (identity || `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 64)
+
+    const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
+      identity: safeIdentity,
+      name: (name || 'Listener').slice(0, 64),
+      ttl: '6h',
+    })
+    at.addGrant({
+      roomJoin: true,
+      room: 'kgc-live',
+      canPublish,
+      canSubscribe: true,
+    })
+
+    const token = await at.toJwt()
+    return { token, url: LIVEKIT_URL, room: 'kgc-live' }
+  })
+
+  // POST /api/sermons/upload — upload browser-recorded sermon directly to R2
+  fastify.post('/sermons/upload', {
+    preHandler: requireAdmin,
+  }, async (req, reply) => {
+    try {
+      const file = await req.file()
+      if (!file) return reply.code(400).send({ error: 'Audio file required' })
+
+      const title = (file.fields?.title?.value || 'Live Broadcast').trim()
+      const speaker = (file.fields?.speaker?.value || 'Pastor Stephen Kimbowa').trim()
+      const duration = (file.fields?.duration?.value || '').trim()
+
+      const ext = file.mimetype?.includes('ogg') ? '.ogg' : '.webm'
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16)
+      const key = `sermons/sermon_${timestamp}_${crypto.randomBytes(3).toString('hex')}${ext}`
+      const tmpDir = process.env.RECORDINGS_DIR || './recordings'
+      if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true })
+      const tmpPath = path.join(tmpDir, path.basename(key))
+
+      const buf = await file.toBuffer()
+      fs.writeFileSync(tmpPath, buf)
+
+      const url = await uploadToR2({
+        key,
+        localPath: tmpPath,
+        contentType: file.mimetype || 'audio/webm',
+        metadata: { title, speaker, duration },
+      })
+      try { fs.unlinkSync(tmpPath) } catch {}
+      return { success: true, key, url }
+    } catch (err) {
+      reply.code(500).send({ error: err.message })
+    }
   })
 
   // GET /api/sermons — list all sermons
@@ -97,6 +192,20 @@ module.exports = async function sermonRoutes(fastify) {
       const key = Buffer.from(req.params.encodedKey, 'base64').toString('utf-8')
       await deleteSermon(key)
       return { success: true }
+    } catch (err) {
+      reply.code(500).send({ error: err.message })
+    }
+  })
+
+  // PATCH /api/sermons/latest-category — tag the most recent sermon with a category
+  fastify.patch('/sermons/latest-category', {
+    preHandler: requireAdmin,
+  }, async (req, reply) => {
+    try {
+      const { category } = req.body || {}
+      if (!category?.trim()) return reply.code(400).send({ error: 'Category required' })
+      const key = await updateLatestSermonCategory(category.trim())
+      return { success: true, key, category: category.trim() }
     } catch (err) {
       reply.code(500).send({ error: err.message })
     }

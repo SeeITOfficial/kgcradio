@@ -116,6 +116,7 @@ async function listSermons({ limit = 50, cursor = null } = {}) {
               metadata.title || path.basename(obj.Key, path.extname(obj.Key)),
 
             speaker: metadata.speaker || null,
+            category: metadata.category || null,
             duration: metadata.duration || null,
             uploadedAt: metadata.uploadedat || null,
 
@@ -213,6 +214,35 @@ async function updateSermonTitle(key, newTitle) {
   );
 }
 
+async function updateLatestSermonCategory(category) {
+  const { sermons } = await listSermons({ limit: 50 });
+  if (!sermons || sermons.length === 0) {
+    throw new Error("No sermons found to categorize");
+  }
+  const latest = sermons[0];
+  const head = await s3.send(
+    new HeadObjectCommand({
+      Bucket: BUCKET,
+      Key: latest.key,
+    }),
+  );
+
+  await s3.send(
+    new CopyObjectCommand({
+      Bucket: BUCKET,
+      CopySource: `${BUCKET}/${latest.key}`,
+      Key: latest.key,
+      MetadataDirective: "REPLACE",
+      ContentType: head.ContentType,
+      Metadata: {
+        ...head.Metadata,
+        category,
+      },
+    }),
+  );
+  return latest.key;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Delete local temp file
 // ─────────────────────────────────────────────────────────────────────────────
@@ -234,5 +264,6 @@ module.exports = {
   getStreamUrl,
   deleteSermon,
   updateSermonTitle,
+  updateLatestSermonCategory,
   deleteLocalFile,
 };

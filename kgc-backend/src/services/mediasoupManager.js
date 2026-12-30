@@ -1,10 +1,11 @@
-const mediasoup = require("mediasoup");
 const config = require("../config/mediasoup");
 
+let mediasoup = null;
 let worker = null;
 let router = null;
 
 async function startWorkers() {
+  mediasoup = require("mediasoup");
   worker = await mediasoup.createWorker(config.workerSettings);
 
   worker.on("died", (error) => {
