@@ -200,15 +200,20 @@ module.exports = function setupSocket(io) {
     });
 
     // ─── Listener joins with name ─────────────────────────────────────────────
-    socket.on("joinLive", ({ name }) => {
+    socket.on("joinLive", ({ name, clientId, adminSecret }) => {
+      const socketIp = socket.handshake.headers["x-forwarded-for"]?.split(",")[0]?.trim() || socket.handshake.address;
       // Check if user is banned
-      if (broadcastState.isBanned(socket.id)) {
+      if (broadcastState.isBanned(socketIp) || broadcastState.isBanned(socket.id)) {
         socket.emit("banned");
         return;
       }
 
       const safeName = (name || "Anonymous").trim().slice(0, 40);
-      broadcastState.addListener(socket.id, safeName);
+      const isHostUser = isAdmin(adminSecret);
+      socket.data.clientId = clientId || socket.id;
+      socket.data.ip = socketIp;
+      socket.data.isHost = isHostUser;
+      broadcastState.addListener(socket.id, safeName, socket.data.clientId, isHostUser);
 
       // Notify everyone (including admin) of updated listener list
       io.emit("listenersUpdate", {
@@ -228,8 +233,12 @@ module.exports = function setupSocket(io) {
         });
       }
 
-      // Send recent messages to new joiner
-      socket.emit("recentMessages", broadcastState.state.messages.slice(-20));
+      // Send persisted chat history + pause status (and moderation list for admin)
+      socket.emit("recentMessages", broadcastState.state.messages.slice(-500));
+      socket.emit("chatPauseStatus", broadcastState.getChatPauseStatus());
+      if (isHostUser) {
+        socket.emit("chatBannedList", broadcastState.getChatBannedList());
+      }
 
       // Announce join to the room
       socket.broadcast.emit("userJoined", { name: safeName });
@@ -240,14 +249,29 @@ module.exports = function setupSocket(io) {
     });
 
     // ─── Chat message ─────────────────────────────────────────────────────────
-    socket.on("sendMessage", ({ text }) => {
+    socket.on("sendMessage", ({ text, clientId, adminSecret }) => {
       // Allow both listeners and the broadcaster (admin) to send messages
       const listener = broadcastState.state.listeners.get(socket.id);
       const isBroadcaster = socket.id === broadcastState.state.broadcaster;
-      if (!listener && !isBroadcaster) return;
+      const isSenderHost = isBroadcaster || !!listener?.isHost || isAdmin(adminSecret) || !!socket.data.isHost;
+      if (!listener && !isSenderHost) return;
       const senderName = listener
         ? listener.name
         : broadcastState.state.broadcasterName || "Pastor";
+      const senderClientId = clientId || listener?.clientId || socket.data.clientId || socket.id;
+      const senderIp = socket.data.ip || socket.handshake.address;
+
+      if (!isSenderHost) {
+        const pauseState = broadcastState.getChatPauseStatus();
+        if (pauseState.paused) {
+          socket.emit("chatError", { error: "Chat is currently paused by the host" });
+          return;
+        }
+        if (broadcastState.isChatBanned(senderClientId, senderIp)) {
+          socket.emit("chatError", { error: "You have been banned from sending messages" });
+          return;
+        }
+      }
 
       // Sanitise: trim whitespace, strip HTML tags
       const clean = (text || "")
@@ -258,19 +282,69 @@ module.exports = function setupSocket(io) {
 
       const msg = broadcastState.addMessage({
         socketId: socket.id,
+        clientId: senderClientId,
         name: senderName,
         text: clean,
+        isHost: isSenderHost,
       });
 
       // Broadcast to everyone including sender (consistent UI)
       io.emit("newMessage", msg);
     });
 
-    // ─── Admin: delete a message ──────────────────────────────────────────────
-    socket.on("deleteMessage", ({ msgId, adminSecret }) => {
-      if (!isAdmin(adminSecret)) return;
+    // ─── Delete a message (individual's own message OR admin) ─────────────────
+    socket.on("deleteMessage", ({ msgId, clientId, adminSecret }, callback) => {
+      const msg = broadcastState.getMessageById(msgId);
+      if (!msg) return callback?.({ error: "Message not found" });
+
+      const requesterClientId = clientId || socket.data.clientId;
+      const canDelete =
+        isAdmin(adminSecret) ||
+        msg.socketId === socket.id ||
+        (requesterClientId && msg.clientId && msg.clientId === requesterClientId);
+
+      if (!canDelete) return callback?.({ error: "Unauthorized" });
+
       broadcastState.deleteMessage(msgId);
       io.emit("messageDeleted", { msgId });
+      callback?.({ success: true });
+    });
+
+    // ─── Admin: ban/unban an individual from sending chat messages ────────────
+    socket.on("adminBanFromChat", ({ targetClientId, targetSocketId, name, adminSecret }, callback) => {
+      if (!isAdmin(adminSecret)) return callback?.({ error: "Unauthorized" });
+      const targetSocket = targetSocketId ? io.sockets.sockets.get(targetSocketId) : null;
+      const targetIp = targetSocket?.data?.ip || targetSocket?.handshake?.address || null;
+      const entry = broadcastState.banFromChat({
+        clientId: targetClientId || targetSocket?.data?.clientId || targetSocketId,
+        name: name || targetSocket?.data?.name || "Listener",
+        ip: targetIp,
+      });
+      if (targetSocket) {
+        targetSocket.emit("chatError", { error: "You have been banned from sending messages" });
+      }
+      io.emit("chatBannedList", broadcastState.getChatBannedList());
+      callback?.({ success: true, entry });
+    });
+
+    socket.on("adminUnbanFromChat", ({ clientId, adminSecret }, callback) => {
+      if (!isAdmin(adminSecret)) return callback?.({ error: "Unauthorized" });
+      broadcastState.unbanFromChat(clientId);
+      io.emit("chatBannedList", broadcastState.getChatBannedList());
+      callback?.({ success: true });
+    });
+
+    // ─── Admin: pause/resume chat messaging ───────────────────────────────────
+    socket.on("adminSetChatPause", ({ paused, mode, durationMinutes, adminSecret }, callback) => {
+      if (!isAdmin(adminSecret)) return callback?.({ error: "Unauthorized" });
+      const status = broadcastState.setChatPause(
+        { paused: !!paused, mode: mode || null, durationMinutes: Number(durationMinutes) || 0 },
+        (resumedStatus) => {
+          io.emit("chatPauseStatus", resumedStatus);
+        },
+      );
+      io.emit("chatPauseStatus", status);
+      callback?.({ success: true, status });
     });
 
     // ─── Admin: end broadcast ─────────────────────────────────────────────────
@@ -290,6 +364,7 @@ module.exports = function setupSocket(io) {
           // Notify all listeners broadcast has ended
           io.emit("broadcastEnded", { sessionId: session.sessionId });
           io.emit("broadcastStatus", broadcastState.getStatus());
+          io.emit("chatPauseStatus", broadcastState.getChatPauseStatus());
 
           callback?.({ success: true, recording: recordingResult, session });
         } catch (err) {
@@ -330,6 +405,7 @@ module.exports = function setupSocket(io) {
         const session = broadcastState.endBroadcast();
         io.emit("broadcastEnded", { sessionId: session.sessionId });
         io.emit("broadcastStatus", broadcastState.getStatus());
+        io.emit("chatPauseStatus", broadcastState.getChatPauseStatus());
         callback?.({ success: true, session });
       },
     );

@@ -41,6 +41,7 @@ lerna-debug.log*
 # Runtime artifacts
 kgc-backend-deploy.zip
 **/recordings/
+**/data/
 *.pem
 *.key
 *.crt

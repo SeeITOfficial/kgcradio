@@ -183,6 +183,38 @@ async function getSermonObject(key) {
   );
 }
 
+async function putJsonToR2(key, data) {
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: BUCKET,
+      Key: key,
+      Body: JSON.stringify(data),
+      ContentType: "application/json",
+    }),
+  );
+}
+
+async function getJsonFromR2(key) {
+  try {
+    const res = await s3.send(
+      new GetObjectCommand({
+        Bucket: BUCKET,
+        Key: key,
+      }),
+    );
+    const chunks = [];
+    for await (const chunk of res.Body) {
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf-8"));
+  } catch (err) {
+    if (err.name === "NoSuchKey" || err.$metadata?.httpStatusCode === 404) {
+      return null;
+    }
+    throw err;
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Delete a sermon
 // ─────────────────────────────────────────────────────────────────────────────
@@ -273,6 +305,8 @@ module.exports = {
   getPresignedUrl,
   getStreamUrl,
   getSermonObject,
+  putJsonToR2,
+  getJsonFromR2,
   deleteSermon,
   updateSermonTitle,
   updateLatestSermonCategory,

@@ -9,6 +9,7 @@ const fs = require("fs");
 const { spawnSync } = require("child_process");
 
 const { startWorkers } = require("./services/mediasoupManager");
+const { initPersistentChat } = require("./services/broadcastState");
 const setupSocket = require("./services/socketHandler");
 const sermonRoutes = require("./routes/sermons");
 const { saveSubscription, removeSubscription, sendNotificationToAll } = require("./services/pushNotifications");
@@ -23,10 +24,11 @@ async function main() {
     process.env.LIVEKIT_API_SECRET
   );
 
-  // 1. Ensure recordings dir exists
+  // 1. Ensure recordings dir exists & hydrate persisted chat/moderation from R2
   const recordingsDir = process.env.RECORDINGS_DIR || "./recordings";
   if (!fs.existsSync(recordingsDir))
     fs.mkdirSync(recordingsDir, { recursive: true });
+  await initPersistentChat();
 
   if (!isLiveKitMode) {
     // Validate FFmpeg exists before booting mediasoup recorder

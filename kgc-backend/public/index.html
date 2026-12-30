@@ -325,7 +325,7 @@
   #categoryModal .cat-save-btn:disabled{background:var(--cream3);cursor:not-allowed}
   #mainContent{flex:1 1 0 !important;min-height:0}
 </style>
-  <script type="module" crossorigin src="/assets/index-ChQfiCnr.js"></script>
+  <script type="module" crossorigin src="/assets/index-Cf8-FHou.js"></script>
 </head>
 
 <body>
@@ -402,6 +402,7 @@
           <span class="chat-label">Live Chat</span>
           <span class="chat-count"><span id="msgCount">0</span> messages</span>
         </div>
+        <div id="chatPauseBanner" style="display:none;margin:0 16px 6px;padding:8px 12px;border-radius:8px;background:rgba(168,76,162,0.12);border:1px solid rgba(168,76,162,0.3);font-size:12px;color:var(--gold);font-weight:600;text-align:center">Messaging is paused by host</div>
         <div class="messages" id="msgFeed">
         </div>
         <div class="chat-input-row">
@@ -541,8 +542,20 @@
           <div class="stat-card"><div class="stat-val" id="recordingSize">0 MB</div><div class="stat-label">Recording size</div></div>
         </div>
         <div class="admin-messages">
-          <div class="admin-msg-header"><span class="admin-msg-title">Incoming Messages</span><span class="chat-count">live</span></div>
+          <div class="admin-msg-header" style="flex-wrap:wrap;gap:8px">
+            <span class="admin-msg-title">Chat &amp; Moderation</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto">
+              <button class="am-del" id="pauseChat5Btn" onclick="setChatPause(true,'timed',5)" style="min-height:32px;color:var(--gold);border-color:rgba(168,76,162,0.3)">Pause 5m</button>
+              <button class="am-del" id="pauseChatLiveBtn" onclick="setChatPause(true,'live',0)" style="min-height:32px;color:var(--red-live);border-color:rgba(220,38,38,0.3)">Pause Live</button>
+              <button class="am-del" id="resumeChatBtn" onclick="setChatPause(false)" style="display:none;min-height:32px;color:var(--green);border-color:rgba(22,163,74,0.35)">Resume Chat</button>
+            </div>
+          </div>
+          <div id="adminChatPauseState" style="display:none;font-size:11px;color:var(--red-live);margin-bottom:8px;font-weight:600"></div>
           <div class="admin-msgs">
+          </div>
+          <div id="chatBannedPanel" style="display:none;margin-top:12px;padding-top:10px;border-top:1px solid rgba(168,76,162,0.15)">
+            <div class="admin-msg-title" style="font-size:11px;margin-bottom:6px">Banned from Chat</div>
+            <div id="chatBannedList" style="display:flex;flex-direction:column;gap:6px"></div>
           </div>
         </div>
       </div>

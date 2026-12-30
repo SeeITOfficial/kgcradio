@@ -1049,7 +1049,9 @@ export function stopGuestConsumer(producerId) {
 
 initSocket();
 
-export function setupChatListeners(messageCallback) {
+export function setupChatListeners(messageCallback, extraCallbacks = {}) {
+  const { onChatPause, onChatError, onChatBannedList } = extraCallbacks;
+
   socket.on("newMessage", (msg) => {
     console.log("[chat] New message:", msg.name, msg.text);
     messageCallback(msg);
@@ -1066,8 +1068,7 @@ export function setupChatListeners(messageCallback) {
 
   socket.on("messageDeleted", ({ msgId }) => {
     console.log("[chat] Message deleted:", msgId);
-    const el = document.querySelector(`[data-msg-id="${msgId}"]`);
-    if (el) el.remove();
+    document.querySelectorAll(`[data-msg-id="${msgId}"]`).forEach((el) => el.remove());
     // Update message count
     const feed = document.getElementById("msgFeed");
     const msgCount = feed?.querySelectorAll(".msg").length || 0;
@@ -1075,6 +1076,18 @@ export function setupChatListeners(messageCallback) {
     const msgCountStatEl = document.getElementById("msgCountStat");
     if (msgCountEl) msgCountEl.textContent = msgCount;
     if (msgCountStatEl) msgCountStatEl.textContent = msgCount;
+  });
+
+  socket.on("chatPauseStatus", (status) => {
+    onChatPause?.(status);
+  });
+
+  socket.on("chatError", ({ error }) => {
+    onChatError?.(error);
+  });
+
+  socket.on("chatBannedList", (list) => {
+    onChatBannedList?.(list);
   });
 }
 
