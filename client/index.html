@@ -1357,23 +1357,81 @@ async function loadArchive() {
 
       const shareBtn = card.querySelector('.sermon-share');
       shareBtn.addEventListener('click', async (e) => {
+        e.preventDefault();
         e.stopPropagation();
-        const shareMessage = `Listen to this sermon from Kingdom Gospel Church: ${sermon.title}\n\nJoin the radio app: https://radio.gospelmentors.org`;
+        const encodedKey = btoa(sermon.key);
+        const audioUrl = (SERVER_URL || window.location.origin) + '/api/sermons/' + encodedKey + '/audio';
+        const appUrl = window.location.origin.startsWith('http') ? window.location.origin : 'https://radio.gospelmentors.org';
+        const safeTitle = sermon.title || 'Sermon';
+        const shareMessage = `${safeTitle}\nListen to this sermon from Kingdom Gospel Church Lungujja:\n\nAudio: ${audioUrl}\nRadio App: ${appUrl}`;
 
         if (navigator.share) {
-          try {
-            await navigator.share({
-              title: sermon.title,
-              text: shareMessage,
-              url: 'https://radio.gospelmentors.org'
-            });
-          } catch (err) {
-            if (err.name !== 'AbortError') console.error('Share failed:', err);
+          // If audio file is already cached (e.g. second tap on iOS), share synchronously inside gesture
+          if (sermon._cachedAudioFile && navigator.canShare?.({ files: [sermon._cachedAudioFile] })) {
+            try {
+              await navigator.share({
+                title: safeTitle,
+                text: shareMessage,
+                files: [sermon._cachedAudioFile],
+              });
+              return;
+            } catch (err) {
+              if (err.name === 'AbortError') return;
+            }
           }
-        } else {
-          navigator.clipboard.writeText(shareMessage).then(() => {
-            showToast('Link copied to clipboard');
-          });
+
+          // Try fetching audio file (up to 25MB) so WhatsApp/Telegram gets both the audio file and the message + links
+          let audioFile = null;
+          if (typeof navigator.canShare === 'function' && (!sermon.size || sermon.size <= 25 * 1024 * 1024)) {
+            try {
+              showToast('Preparing audio to share...');
+              const resp = await fetch(audioUrl);
+              if (resp.ok) {
+                const blob = await resp.blob();
+                const ext = (sermon.filename || '').endsWith('.webm') ? '.webm' : '.opus';
+                const cleanName = safeTitle.replace(/[^a-zA-Z0-9 _-]/g, '').trim() || 'sermon';
+                const mime = blob.type || (ext === '.webm' ? 'audio/webm' : 'audio/ogg');
+                const candidate = new File([blob], `${cleanName}${ext}`, { type: mime });
+                if (navigator.canShare({ files: [candidate] })) {
+                  audioFile = candidate;
+                  sermon._cachedAudioFile = candidate;
+                }
+              }
+            } catch (fetchErr) {
+              console.warn('Could not fetch audio for file share:', fetchErr.message);
+            }
+          }
+
+          try {
+            if (audioFile) {
+              await navigator.share({
+                title: safeTitle,
+                text: shareMessage,
+                files: [audioFile],
+              });
+            } else {
+              await navigator.share({
+                title: safeTitle,
+                text: shareMessage,
+                url: audioUrl,
+              });
+            }
+            return;
+          } catch (err) {
+            if (err.name === 'AbortError') return;
+            if (err.name === 'NotAllowedError' && audioFile) {
+              showToast('Audio ready — tap Share again to send file', 4000);
+              return;
+            }
+            console.warn('Native share fallback:', err.message);
+          }
+        }
+
+        try {
+          await navigator.clipboard.writeText(shareMessage);
+          showToast('Sermon title & audio link copied');
+        } catch {
+          showToast('Could not share sermon');
         }
       });
       shareBtn.addEventListener('mouseover', () => {

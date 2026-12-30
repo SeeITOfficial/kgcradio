@@ -2,7 +2,7 @@
 // REST endpoints for the sermon archive
 // These are simple HTTP routes — no WebRTC involved
 
-const { uploadToR2, listSermons, deleteSermon, updateSermonTitle, updateLatestSermonCategory, getPresignedUrl, getStreamUrl } = require('../services/storage')
+const { uploadToR2, listSermons, deleteSermon, updateSermonTitle, updateLatestSermonCategory, getPresignedUrl, getStreamUrl, getSermonObject } = require('../services/storage')
 const broadcastState = require('../services/broadcastState')
 const { getRecordingSize } = require('../services/recorder')
 const { AccessToken } = require('livekit-server-sdk')
@@ -171,6 +171,22 @@ module.exports = async function sermonRoutes(fastify) {
       })
 
       return result
+    } catch (err) {
+      reply.code(500).send({ error: err.message })
+    }
+  })
+
+  // GET /api/sermons/:encodedKey/audio — direct shareable audio stream (CORS-safe, never expires)
+  fastify.get('/sermons/:encodedKey/audio', async (req, reply) => {
+    try {
+      const key = Buffer.from(req.params.encodedKey, 'base64').toString('utf-8')
+      const obj = await getSermonObject(key)
+      const filename = path.basename(key)
+      const fallbackType = filename.endsWith('.webm') ? 'audio/webm' : 'audio/ogg'
+      reply.header('Content-Type', obj.ContentType || fallbackType)
+      reply.header('Content-Disposition', `inline; filename="${filename}"`)
+      if (obj.ContentLength) reply.header('Content-Length', obj.ContentLength)
+      return reply.send(obj.Body)
     } catch (err) {
       reply.code(500).send({ error: err.message })
     }

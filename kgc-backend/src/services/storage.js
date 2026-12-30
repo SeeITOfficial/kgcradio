@@ -173,6 +173,16 @@ async function getStreamUrl(key, expiresIn = 3600) {
   return getSignedUrl(s3, command, { expiresIn });
 }
 
+// Fetch raw R2 object stream + metadata for direct audio link / Web Share file
+async function getSermonObject(key) {
+  return s3.send(
+    new GetObjectCommand({
+      Bucket: BUCKET,
+      Key: key,
+    }),
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Delete a sermon
 // ─────────────────────────────────────────────────────────────────────────────
@@ -262,6 +272,7 @@ module.exports = {
   listSermons,
   getPresignedUrl,
   getStreamUrl,
+  getSermonObject,
   deleteSermon,
   updateSermonTitle,
   updateLatestSermonCategory,
