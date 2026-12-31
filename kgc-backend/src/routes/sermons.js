@@ -20,6 +20,65 @@ try {
   if (staticPath) ffmpegBinary = staticPath
 } catch {}
 
+const AUDIO_EXT_MIME = {
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.mp4': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.webm': 'audio/webm',
+  '.wav': 'audio/wav',
+  '.amr': 'audio/amr',
+  '.3gp': 'audio/3gpp',
+}
+
+function inferAudioExt(filename = '', mimetype = '') {
+  const fileExt = path.extname(String(filename || '').toLowerCase())
+  if (AUDIO_EXT_MIME[fileExt]) return fileExt
+  const m = String(mimetype || '').toLowerCase()
+  if (m.includes('mpeg') || m.includes('mp3')) return '.mp3'
+  if (m.includes('mp4') || m.includes('m4a') || m.includes('x-m4a')) return '.m4a'
+  if (m.includes('aac')) return '.aac'
+  if (m.includes('wav')) return '.wav'
+  if (m.includes('amr')) return '.amr'
+  if (m.includes('3gpp')) return '.3gp'
+  if (m.includes('opus')) return '.opus'
+  if (m.includes('ogg')) return '.ogg'
+  if (m.includes('webm')) return '.webm'
+  return '.webm'
+}
+
+function probeAndMaybeTranscode({ inputPath, origExt, transcodeToMp3 }) {
+  return new Promise((resolve) => {
+    const outPath = transcodeToMp3 ? inputPath.replace(/\.[^.]+$/, '.mp3') : inputPath
+    const args = transcodeToMp3
+      ? ['-y', '-i', inputPath, '-vn', '-c:a', 'libmp3lame', '-b:a', '64k', '-ac', '1', '-ar', '44100', '-f', 'mp3', outPath]
+      : ['-i', inputPath]
+
+    const ff = spawn(ffmpegBinary, args)
+    let stderr = ''
+    ff.stderr.on('data', (d) => { stderr += d.toString() })
+    ff.on('error', () => resolve({ finalPath: inputPath, finalExt: origExt, durationSeconds: 0 }))
+    ff.on('close', (code) => {
+      const match = stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/)
+      let durationSeconds = 0
+      if (match) {
+        durationSeconds = Math.round(
+          parseInt(match[1], 10) * 3600 +
+          parseInt(match[2], 10) * 60 +
+          parseFloat(match[3])
+        )
+      }
+      if (transcodeToMp3 && code === 0 && fs.existsSync(outPath) && fs.statSync(outPath).size > 0) {
+        resolve({ finalPath: outPath, finalExt: '.mp3', durationSeconds })
+      } else {
+        resolve({ finalPath: inputPath, finalExt: origExt, durationSeconds })
+      }
+    })
+  })
+}
+
 function buildDownloadBaseName(key, metadata = {}, lastModified = null, queryName = '') {
   const rawTitle = (queryName || metadata.title || '').trim()
   const isGeneric = !rawTitle || /^live broadcast$/i.test(rawTitle) || /^sermon_\d{4}-/i.test(rawTitle)
@@ -124,7 +183,7 @@ module.exports = async function sermonRoutes(fastify) {
     return { token, url: LIVEKIT_URL, room: targetRoom }
   })
 
-  // POST /api/sermons/upload — upload browser-recorded sermon directly to R2
+  // POST /api/sermons/upload — upload live recording, audio file, or WhatsApp voice note to R2
   fastify.post('/sermons/upload', {
     preHandler: requireAdmin,
   }, async (req, reply) => {
@@ -134,34 +193,61 @@ module.exports = async function sermonRoutes(fastify) {
 
       const title = (file.fields?.title?.value || 'Live Broadcast').trim()
       const speaker = (file.fields?.speaker?.value || 'Pastor Stephen Kimbowa').trim()
+      const category = (file.fields?.category?.value || '').trim()
+      const source = (file.fields?.source?.value || '').trim()
       let rawDur = (file.fields?.duration?.value || '').trim()
       if (rawDur.includes(':')) {
         const parts = rawDur.split(':').map((n) => parseInt(n, 10) || 0)
         rawDur = String(parts.length === 2 ? parts[0] * 60 + parts[1] : parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : 0)
       }
-      const duration = String(parseInt(rawDur, 10) || 0)
+      let duration = parseInt(rawDur, 10) || 0
 
-      const ext = file.mimetype?.includes('ogg') ? '.ogg' : '.webm'
+      const origExt = inferAudioExt(file.filename, file.mimetype)
       const now = new Date()
       const yyyy = now.getUTCFullYear()
       const mm = String(now.getUTCMonth() + 1).padStart(2, '0')
       const timestamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 16)
-      const key = `sermons/${yyyy}/${mm}/sermon_${timestamp}_${crypto.randomBytes(3).toString('hex')}${ext}`
+      const baseSlug = `sermon_${timestamp}_${crypto.randomBytes(3).toString('hex')}`
       const tmpDir = process.env.RECORDINGS_DIR || './recordings'
       if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true })
-      const tmpPath = path.join(tmpDir, path.basename(key))
+      const tmpInputPath = path.join(tmpDir, `${baseSlug}${origExt}`)
 
       const buf = await file.toBuffer()
-      fs.writeFileSync(tmpPath, buf)
+      fs.writeFileSync(tmpInputPath, buf)
+
+      // Convert manual/WhatsApp non-MP3/M4A formats (like .opus, .ogg, .amr, .3gp, .wav, .webm) to universal .mp3
+      // and probe exact duration whenever client didn't know it
+      const isManual = source === 'manual' || source === 'whatsapp'
+      const needsMp3Transcode = isManual && origExt !== '.mp3' && origExt !== '.m4a'
+      let finalPath = tmpInputPath
+      let finalExt = origExt
+      if (needsMp3Transcode || duration <= 0) {
+        const processed = await probeAndMaybeTranscode({
+          inputPath: tmpInputPath,
+          origExt,
+          transcodeToMp3: needsMp3Transcode,
+        })
+        finalPath = processed.finalPath
+        finalExt = processed.finalExt
+        if (duration <= 0 && processed.durationSeconds > 0) {
+          duration = processed.durationSeconds
+        }
+      }
+
+      const key = `sermons/${yyyy}/${mm}/${baseSlug}${finalExt}`
+      const finalMime = AUDIO_EXT_MIME[finalExt] || file.mimetype || 'audio/mpeg'
+      const metadata = { title, speaker, duration: String(duration) }
+      if (category) metadata.category = category
 
       const url = await uploadToR2({
         key,
-        localPath: tmpPath,
-        contentType: file.mimetype || 'audio/webm',
-        metadata: { title, speaker, duration },
+        localPath: finalPath,
+        contentType: finalMime,
+        metadata,
       })
-      try { fs.unlinkSync(tmpPath) } catch {}
-      return { success: true, key, url }
+      try { fs.unlinkSync(tmpInputPath) } catch {}
+      if (finalPath !== tmpInputPath) { try { fs.unlinkSync(finalPath) } catch {} }
+      return { success: true, key, url, duration: String(duration), title, category }
     } catch (err) {
       reply.code(500).send({ error: err.message })
     }
@@ -192,7 +278,8 @@ module.exports = async function sermonRoutes(fastify) {
       const key = Buffer.from(req.params.encodedKey, 'base64').toString('utf-8')
       const obj = await getSermonObject(key)
       const filename = path.basename(key)
-      const fallbackType = filename.endsWith('.webm') ? 'audio/webm' : 'audio/ogg'
+      const ext = path.extname(filename).toLowerCase()
+      const fallbackType = AUDIO_EXT_MIME[ext] || 'audio/ogg'
       reply.header('Content-Type', obj.ContentType || fallbackType)
       reply.header('Content-Disposition', `inline; filename="${filename}"`)
       if (obj.ContentLength) reply.header('Content-Length', obj.ContentLength)
@@ -225,10 +312,10 @@ module.exports = async function sermonRoutes(fastify) {
         analytics.recordDownload(key, baseName, req.ip)
       }
 
-      if (req.query?.format === 'original') {
+      if (req.query?.format === 'original' || key.endsWith('.mp3')) {
         const origExt = path.extname(key) || '.opus'
         const fileName = `${baseName}${origExt}`
-        reply.header('Content-Type', obj.ContentType || (origExt === '.webm' ? 'audio/webm' : 'audio/ogg'))
+        reply.header('Content-Type', obj.ContentType || AUDIO_EXT_MIME[origExt] || 'audio/ogg')
         reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`)
         if (obj.ContentLength) reply.header('Content-Length', obj.ContentLength)
         return reply.send(obj.Body)
@@ -238,19 +325,14 @@ module.exports = async function sermonRoutes(fastify) {
       reply.header('Content-Type', 'audio/mpeg')
       reply.header('Content-Disposition', `${disposition}; filename="${fileName}"`)
 
-      const inputFormat = key.endsWith('.webm') ? 'webm' : 'ogg'
-      const ff = spawn(ffmpegBinary, [
-        '-loglevel', 'error',
-        '-f', inputFormat,
-        '-i', 'pipe:0',
-        '-vn',
-        '-c:a', 'libmp3lame',
-        '-b:a', '64k',
-        '-ac', '1',
-        '-ar', '44100',
-        '-f', 'mp3',
-        'pipe:1',
-      ])
+      const origExt = path.extname(key).toLowerCase()
+      const formatMap = { '.webm': 'webm', '.ogg': 'ogg', '.opus': 'ogg', '.wav': 'wav', '.aac': 'aac', '.amr': 'amr' }
+      const inputFormat = formatMap[origExt]
+
+      const ffArgs = ['-loglevel', 'error']
+      if (inputFormat) ffArgs.push('-f', inputFormat)
+      ffArgs.push('-i', 'pipe:0', '-vn', '-c:a', 'libmp3lame', '-b:a', '64k', '-ac', '1', '-ar', '44100', '-f', 'mp3', 'pipe:1')
+      const ff = spawn(ffmpegBinary, ffArgs)
 
       ff.on('error', (err) => {
         console.error('[download] FFmpeg spawn error:', err.message)

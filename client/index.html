@@ -350,7 +350,8 @@
     </div>
     <div id="adminLoginPanel" style="display:none;width:100%">
       <div class="np-logo">Kingdom Intergenerational<br>Mentors Churches</div>
-      <div style="font-size:13px;color:var(--gold);text-align:center;margin-bottom:18px">Admin Login</div>
+      <div style="font-size:13px;color:var(--gold);text-align:center;margin-bottom:14px">Admin Login</div>
+      <div id="adminLoginShareNotice" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(168,76,162,0.12);border:1px solid rgba(168,76,162,0.35);color:var(--cream);font-size:12px;font-weight:600;text-align:center"></div>
       <input class="np-input" id="adminPasswordInput" type="password" placeholder="Enter 6-digit PIN" maxlength="6" inputmode="numeric" pattern="[0-9]*" />
       <button class="np-btn" onclick="tryAdminLogin()">Login as Admin</button>
       <p id="adminLoginError" style="color:#E03030;font-size:12px;margin-top:8px;display:none;text-align:center">Incorrect password</p>
@@ -540,6 +541,21 @@
               <div style="font-size:11px;color:var(--cream3);margin-bottom:4px">Auto-starting in</div>
         </div>
 
+        <div id="adminUploadCard" style="background:var(--dark3);border-radius:16px;padding:16px;border:1px solid rgba(168,76,162,0.16);margin-bottom:14px;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <span class="admin-msg-title">Upload Audio / WhatsApp Voice Note</span>
+            <button id="clearUploadFileBtn" type="button" onclick="clearAdminUploadFile()" style="display:none;background:none;border:1px solid rgba(220,38,38,0.3);color:#DC2626;border-radius:8px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer">Clear</button>
+          </div>
+          <input type="file" id="uploadAudioInput" accept="audio/*,.opus,.ogg,.m4a,.mp3,.wav,.aac,.amr,.3gp,.webm" style="display:none" onchange="handleAdminAudioPicked(event)" />
+          <button type="button" id="pickAudioBtn" onclick="document.getElementById('uploadAudioInput').click()" style="width:100%;padding:12px 14px;border-radius:10px;border:1.5px dashed rgba(168,76,162,0.45);background:var(--dark);color:var(--gold);font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font-body);min-height:44px">📁 Choose Audio, Recording, or WhatsApp Voice Note</button>
+          <div id="uploadFileMeta" style="display:none;font-size:12px;color:var(--cream2);background:var(--dark);border:1px solid rgba(168,76,162,0.14);border-radius:8px;padding:8px 10px"></div>
+          <audio id="uploadPreviewPlayer" controls style="display:none;width:100%;height:38px"></audio>
+          <input id="uploadTitleInput" class="chat-input" type="text" placeholder="Audio title (required)" style="border-radius:10px;padding:10px 14px;width:100%" />
+          <input id="uploadCategoryInput" class="chat-input" type="text" placeholder="Category (optional, e.g. Sunday, Testimony)" style="border-radius:10px;padding:10px 14px;width:100%" />
+          <button type="button" id="uploadAudioBtn" class="big-live-btn" onclick="uploadAdminAudio()" style="padding:13px;font-size:14px">Upload to Archive</button>
+          <div style="font-size:11px;color:var(--cream3);line-height:1.4">Supports MP3, M4A, WAV, OGG/Opus &amp; WhatsApp voice notes. Android PWA: share directly from WhatsApp → <b>KIM Radio</b>.</div>
+        </div>
+
         <div id="speakerRequestsPanel" style="display:none;background:var(--dark3);border-radius:14px;padding:14px;border:1px solid rgba(255,255,255,0.05);margin-bottom:16px">
           <div class="admin-msg-header"><span class="admin-msg-title">🎤 Requests to Speak</span></div>
           <div id="speakerRequestsList" style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
@@ -692,6 +708,11 @@ function joinApp() {
     document.getElementById('tab-admin').style.display = '';
     document.getElementById('nav-admin').style.display = '';
     prepareBroadcastConnection(userName || 'Pastor Stephen Kimbowa');
+    if (pendingSharedUpload) {
+      applyPendingSharedUpload();
+    } else {
+      checkIncomingSharedAudio();
+    }
   }
 
   startWaveform();
@@ -1022,6 +1043,11 @@ function joinApp() {
     document.getElementById('tab-admin').style.display = '';
     document.getElementById('nav-admin').style.display = '';
     prepareBroadcastConnection(userName || 'Pastor Stephen Kimbowa');
+    if (pendingSharedUpload) {
+      applyPendingSharedUpload();
+    } else {
+      checkIncomingSharedAudio();
+    }
   }
 
   const searchBar = document.querySelector('.search-bar');
@@ -3215,6 +3241,9 @@ function renderAdminAnalytics(snapshot) {
 }
 
 window.sendLiveNotification = sendLiveNotification;
+window.handleAdminAudioPicked = handleAdminAudioPicked;
+window.uploadAdminAudio = uploadAdminAudio;
+window.clearAdminUploadFile = clearAdminUploadFile;
 window.subscribeToPush = subscribeToPush;
 window.requestNotificationPermission = requestNotificationPermission;
 window.scheduleAutoLive = scheduleAutoLive;
@@ -3471,6 +3500,279 @@ function showCategoryModal() {
 
   modal.classList.add('active');
 }
+
+// ─── Admin Manual Upload & WhatsApp Share Target Receiver ─────────────────────
+let pendingUploadFile = null;
+let pendingUploadDuration = 0;
+let pendingUploadSource = 'manual';
+let pendingSharedUpload = null;
+let _uploadPreviewUrl = null;
+
+function cleanTitleFromFilename(filename) {
+  if (!filename) return '';
+  const base = String(filename).replace(/\.[^.]+$/, '').trim();
+  // Leave blank for generic WhatsApp PTT voice notes so Admin types a clear sermon/note title
+  if (/^(PTT|AUD|AUDIO|WhatsApp Audio)[-_ ]?\d+/i.test(base)) return '';
+  return base.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
+function setAdminUploadFile(file, suggestedTitle = '', source = 'manual') {
+  if (!file) return;
+  pendingUploadFile = file;
+  pendingUploadDuration = 0;
+  pendingUploadSource = source;
+
+  const metaEl = document.getElementById('uploadFileMeta');
+  const clearBtn = document.getElementById('clearUploadFileBtn');
+  const preview = document.getElementById('uploadPreviewPlayer');
+  const titleInput = document.getElementById('uploadTitleInput');
+  const sizeMb = (file.size / 1048576).toFixed(2);
+  const srcLabel = source === 'whatsapp' ? 'WhatsApp Share' : 'Selected';
+
+  if (metaEl) {
+    metaEl.style.display = 'block';
+    metaEl.textContent = `${srcLabel}: ${file.name || 'audio'} (${sizeMb} MB) · reading duration...`;
+  }
+  if (clearBtn) clearBtn.style.display = 'inline-flex';
+  if (titleInput && !titleInput.value.trim()) {
+    const clean = (suggestedTitle || '').trim() || cleanTitleFromFilename(file.name);
+    if (clean) titleInput.value = clean;
+  }
+
+  if (_uploadPreviewUrl) {
+    try { URL.revokeObjectURL(_uploadPreviewUrl); } catch {}
+    _uploadPreviewUrl = null;
+  }
+  if (preview) {
+    _uploadPreviewUrl = URL.createObjectURL(file);
+    preview.src = _uploadPreviewUrl;
+    preview.style.display = 'block';
+    preview.onloadedmetadata = () => {
+      if (Number.isFinite(preview.duration) && preview.duration > 0) {
+        pendingUploadDuration = Math.round(preview.duration);
+        const mins = Math.floor(pendingUploadDuration / 60);
+        const secs = pendingUploadDuration % 60;
+        if (metaEl) {
+          metaEl.textContent = `${srcLabel}: ${file.name || 'audio'} (${sizeMb} MB · ${mins}:${String(secs).padStart(2, '0')})`;
+        }
+      } else if (metaEl) {
+        metaEl.textContent = `${srcLabel}: ${file.name || 'audio'} (${sizeMb} MB)`;
+      }
+    };
+    preview.onerror = () => {
+      if (metaEl) {
+        metaEl.textContent = `${srcLabel}: ${file.name || 'audio'} (${sizeMb} MB · converted on upload)`;
+      }
+    };
+  }
+}
+
+function clearAdminUploadFile() {
+  pendingUploadFile = null;
+  pendingUploadDuration = 0;
+  pendingUploadSource = 'manual';
+  pendingSharedUpload = null;
+  const inp = document.getElementById('uploadAudioInput');
+  if (inp) inp.value = '';
+  const metaEl = document.getElementById('uploadFileMeta');
+  if (metaEl) { metaEl.style.display = 'none'; metaEl.textContent = ''; }
+  const clearBtn = document.getElementById('clearUploadFileBtn');
+  if (clearBtn) clearBtn.style.display = 'none';
+  const preview = document.getElementById('uploadPreviewPlayer');
+  if (preview) {
+    preview.pause();
+    preview.removeAttribute('src');
+    preview.style.display = 'none';
+  }
+  if (_uploadPreviewUrl) {
+    try { URL.revokeObjectURL(_uploadPreviewUrl); } catch {}
+    _uploadPreviewUrl = null;
+  }
+}
+
+function handleAdminAudioPicked(e) {
+  const file = e?.target?.files?.[0];
+  if (!file) return;
+  setAdminUploadFile(file, '', 'manual');
+}
+
+async function uploadAdminAudio() {
+  if (!isAdmin) return;
+  if (!pendingUploadFile) {
+    showToast('Choose an audio file or WhatsApp voice note first');
+    return;
+  }
+  const titleInput = document.getElementById('uploadTitleInput');
+  const catInput = document.getElementById('uploadCategoryInput');
+  const btn = document.getElementById('uploadAudioBtn');
+  const title = titleInput?.value?.trim() || '';
+  if (!title) {
+    showToast('Please give this audio a title first');
+    titleInput?.focus();
+    return;
+  }
+  const category = catInput?.value?.trim() || '';
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'UPLOADING...';
+  }
+  try {
+    const form = new FormData();
+    form.append('title', title);
+    form.append('speaker', userName || 'Pastor Stephen Kimbowa');
+    if (category) form.append('category', category);
+    form.append('duration', String(pendingUploadDuration || 0));
+    form.append('source', pendingUploadSource || 'manual');
+    form.append('file', pendingUploadFile, pendingUploadFile.name || 'audio.opus');
+
+    const token = window.__kgcAdminToken || sessionStorage.getItem('kgcAdminToken');
+    const res = await fetch(SERVER_URL + '/api/sermons/upload', {
+      method: 'POST',
+      headers: token ? { 'x-admin-token': token } : {},
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Upload failed');
+
+    if (category) {
+      const cats = JSON.parse(localStorage.getItem('kgcCategories') || '[]');
+      if (!cats.includes(category)) {
+        cats.push(category);
+        localStorage.setItem('kgcCategories', JSON.stringify(cats));
+        initializeCategories();
+      }
+    }
+
+    clearAdminUploadFile();
+    if (titleInput) titleInput.value = '';
+    if (catInput) catInput.value = '';
+    await clearPendingShareDb().catch(() => {});
+    showToast('✅ Uploaded "' + title + '" to Archive!', 4000);
+    loadArchive();
+    refreshAdminAnalytics();
+  } catch (err) {
+    console.error('[upload] Error:', err);
+    showToast('Upload failed: ' + err.message, 4500);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Upload to Archive';
+    }
+  }
+}
+
+function openShareDb() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
+    const req = indexedDB.open('kgc-share-db', 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('pendingShares')) {
+        db.createObjectStore('pendingShares');
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function readPendingShareDb() {
+  try {
+    const db = await openShareDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction('pendingShares', 'readonly');
+      const req = tx.objectStore('pendingShares').get('latest');
+      req.onsuccess = () => { db.close(); resolve(req.result || null); };
+      req.onerror = () => { db.close(); resolve(null); };
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function clearPendingShareDb() {
+  try {
+    const db = await openShareDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction('pendingShares', 'readwrite');
+      tx.objectStore('pendingShares').delete('latest');
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); resolve(); };
+    });
+  } catch {}
+}
+
+function applyPendingSharedUpload() {
+  if (!pendingSharedUpload || !isAdmin) return;
+  const { file, suggestedTitle } = pendingSharedUpload;
+  pendingSharedUpload = null;
+  setAdminUploadFile(file, suggestedTitle, 'whatsapp');
+  switchTab('admin');
+  setTimeout(() => {
+    document.getElementById('adminUploadCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const titleInp = document.getElementById('uploadTitleInput');
+    if (titleInp && !titleInp.value.trim()) titleInp.focus();
+  }, 150);
+  showToast('🎙️ Shared audio ready — enter title & tap Upload', 4500);
+}
+
+async function checkIncomingSharedAudio() {
+  // 1. Check Service Worker Web Share Target IndexedDB queue
+  const record = await readPendingShareDb();
+  if (record?.buffer) {
+    const file = new File([record.buffer], record.name || 'whatsapp-audio.opus', { type: record.type || 'audio/ogg' });
+    const suggestedTitle = record.title || record.text || '';
+    pendingSharedUpload = { file, suggestedTitle };
+    await clearPendingShareDb();
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('shared')) {
+        url.searchParams.delete('shared');
+        history.replaceState({}, '', url.pathname + url.search);
+      }
+    } catch {}
+  }
+
+  // 2. Check OS file_handlers launchQueue if present
+  if ('launchQueue' in window && typeof window.launchQueue.setConsumer === 'function') {
+    window.launchQueue.setConsumer(async (launchParams) => {
+      const handle = launchParams?.files?.[0];
+      if (!handle) return;
+      try {
+        const file = await handle.getFile();
+        pendingSharedUpload = { file, suggestedTitle: '' };
+        if (isAdmin && hasJoined) {
+          applyPendingSharedUpload();
+        } else {
+          showAdminLogin();
+          const notice = document.getElementById('adminLoginShareNotice');
+          if (notice) {
+            notice.style.display = 'block';
+            notice.textContent = '🎙️ Shared audio ready — enter Admin PIN to title & upload';
+          }
+        }
+      } catch {}
+    });
+  }
+
+  if (pendingSharedUpload) {
+    if (isAdmin && hasJoined) {
+      applyPendingSharedUpload();
+    } else if (isAdmin && !hasJoined) {
+      joinApp();
+    } else {
+      showAdminLogin();
+      const notice = document.getElementById('adminLoginShareNotice');
+      if (notice) {
+        notice.style.display = 'block';
+        notice.textContent = '🎙️ Shared WhatsApp audio ready — enter Admin PIN to title & upload';
+      }
+    }
+  }
+}
+
+checkIncomingSharedAudio();
 
 </script>
 

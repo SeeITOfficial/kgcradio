@@ -10,7 +10,56 @@ self.addEventListener('activate', (event) => {
   )
 })
 
-self.addEventListener('fetch', () => {
+const SHARE_DB_NAME = 'kgc-share-db'
+const SHARE_STORE_NAME = 'pendingShares'
+
+function savePendingShare(record) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(SHARE_DB_NAME, 1)
+    req.onupgradeneeded = () => {
+      const db = req.result
+      if (!db.objectStoreNames.contains(SHARE_STORE_NAME)) {
+        db.createObjectStore(SHARE_STORE_NAME)
+      }
+    }
+    req.onsuccess = () => {
+      const db = req.result
+      const tx = db.transaction(SHARE_STORE_NAME, 'readwrite')
+      tx.objectStore(SHARE_STORE_NAME).put(record, 'latest')
+      tx.oncomplete = () => { db.close(); resolve() }
+      tx.onerror = () => { db.close(); reject(tx.error) }
+    }
+    req.onerror = () => reject(req.error)
+  })
+}
+
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url)
+  if (event.request.method === 'POST' && url.pathname === '/share-target') {
+    event.respondWith((async () => {
+      try {
+        const formData = await event.request.formData()
+        const file = formData.get('audio') || formData.get('file')
+        const title = String(formData.get('title') || '').trim()
+        const text = String(formData.get('text') || '').trim()
+        if (file && typeof file.arrayBuffer === 'function') {
+          const buffer = await file.arrayBuffer()
+          await savePendingShare({
+            buffer,
+            name: file.name || 'whatsapp-audio.opus',
+            type: file.type || 'audio/ogg',
+            title,
+            text,
+            receivedAt: Date.now(),
+          })
+        }
+      } catch (err) {
+        console.warn('[sw] Share target error:', err)
+      }
+      return Response.redirect('/?shared=1', 303)
+    })())
+    return
+  }
   return
 })
 

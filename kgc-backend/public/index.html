@@ -332,7 +332,7 @@
   #categoryModal .cat-save-btn:disabled{background:var(--cream3);cursor:not-allowed}
   #mainContent{flex:1 1 0 !important;min-height:0}
 </style>
-  <script type="module" crossorigin src="/assets/index-DpBF3zzm.js"></script>
+  <script type="module" crossorigin src="/assets/index-CGoziiYP.js"></script>
 </head>
 
 <body>
@@ -351,7 +351,8 @@
     </div>
     <div id="adminLoginPanel" style="display:none;width:100%">
       <div class="np-logo">Kingdom Intergenerational<br>Mentors Churches</div>
-      <div style="font-size:13px;color:var(--gold);text-align:center;margin-bottom:18px">Admin Login</div>
+      <div style="font-size:13px;color:var(--gold);text-align:center;margin-bottom:14px">Admin Login</div>
+      <div id="adminLoginShareNotice" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(168,76,162,0.12);border:1px solid rgba(168,76,162,0.35);color:var(--cream);font-size:12px;font-weight:600;text-align:center"></div>
       <input class="np-input" id="adminPasswordInput" type="password" placeholder="Enter 6-digit PIN" maxlength="6" inputmode="numeric" pattern="[0-9]*" />
       <button class="np-btn" onclick="tryAdminLogin()">Login as Admin</button>
       <p id="adminLoginError" style="color:#E03030;font-size:12px;margin-top:8px;display:none;text-align:center">Incorrect password</p>
@@ -539,6 +540,21 @@
             </div>
             <div id="schedCountdownDisplay" style="display:none;text-align:center;padding:10px;background:var(--dark3);border-radius:8px;border:1px solid rgba(201,168,76,0.3)">
               <div style="font-size:11px;color:var(--cream3);margin-bottom:4px">Auto-starting in</div>
+        </div>
+
+        <div id="adminUploadCard" style="background:var(--dark3);border-radius:16px;padding:16px;border:1px solid rgba(168,76,162,0.16);margin-bottom:14px;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <span class="admin-msg-title">Upload Audio / WhatsApp Voice Note</span>
+            <button id="clearUploadFileBtn" type="button" onclick="clearAdminUploadFile()" style="display:none;background:none;border:1px solid rgba(220,38,38,0.3);color:#DC2626;border-radius:8px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer">Clear</button>
+          </div>
+          <input type="file" id="uploadAudioInput" accept="audio/*,.opus,.ogg,.m4a,.mp3,.wav,.aac,.amr,.3gp,.webm" style="display:none" onchange="handleAdminAudioPicked(event)" />
+          <button type="button" id="pickAudioBtn" onclick="document.getElementById('uploadAudioInput').click()" style="width:100%;padding:12px 14px;border-radius:10px;border:1.5px dashed rgba(168,76,162,0.45);background:var(--dark);color:var(--gold);font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font-body);min-height:44px">📁 Choose Audio, Recording, or WhatsApp Voice Note</button>
+          <div id="uploadFileMeta" style="display:none;font-size:12px;color:var(--cream2);background:var(--dark);border:1px solid rgba(168,76,162,0.14);border-radius:8px;padding:8px 10px"></div>
+          <audio id="uploadPreviewPlayer" controls style="display:none;width:100%;height:38px"></audio>
+          <input id="uploadTitleInput" class="chat-input" type="text" placeholder="Audio title (required)" style="border-radius:10px;padding:10px 14px;width:100%" />
+          <input id="uploadCategoryInput" class="chat-input" type="text" placeholder="Category (optional, e.g. Sunday, Testimony)" style="border-radius:10px;padding:10px 14px;width:100%" />
+          <button type="button" id="uploadAudioBtn" class="big-live-btn" onclick="uploadAdminAudio()" style="padding:13px;font-size:14px">Upload to Archive</button>
+          <div style="font-size:11px;color:var(--cream3);line-height:1.4">Supports MP3, M4A, WAV, OGG/Opus &amp; WhatsApp voice notes. Android PWA: share directly from WhatsApp → <b>KIM Radio</b>.</div>
         </div>
 
         <div id="speakerRequestsPanel" style="display:none;background:var(--dark3);border-radius:14px;padding:14px;border:1px solid rgba(255,255,255,0.05);margin-bottom:16px">

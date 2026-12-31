@@ -53,8 +53,8 @@ async function main() {
     logger: {
       level: process.env.NODE_ENV === "production" ? "warn" : "info",
     },
-    // Increase body size limit for potential future uploads
-    bodyLimit: 10 * 1024 * 1024,
+    // Increase body size limit for uploaded audio/sermons
+    bodyLimit: 160 * 1024 * 1024,
   });
 
   // 4. CORS
@@ -64,8 +64,18 @@ async function main() {
     credentials: true,
   });
 
-  // 5. Multipart (if you add manual upload later)
-  await fastify.register(require("@fastify/multipart"));
+  // 5. Multipart (recordings, WhatsApp voice notes, sermon uploads up to 150MB)
+  await fastify.register(require("@fastify/multipart"), {
+    limits: {
+      fileSize: 150 * 1024 * 1024,
+      files: 1,
+    },
+  });
+
+  // Fallback if Web Share Target hits the network without SW interception
+  fastify.post("/share-target", async (_req, reply) => {
+    return reply.redirect(303, "/?shared=1");
+  });
 
   // 5b. Serve built frontend (kgc-backend/public in prod, client/dist in local dev)
   const path = require("path");
